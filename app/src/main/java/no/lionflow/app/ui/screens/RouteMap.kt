@@ -1,18 +1,6 @@
 package no.lionflow.app.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import no.lionflow.app.ui.theme.Type
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,10 +23,11 @@ import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import no.lionflow.app.ui.theme.LocalLf
 
-/** A recorded route drawn as a line, with start (green) and end (red) dots. */
+/** A recorded route drawn as a line, with a start dot and a chequered finish dot. */
 @Composable
 fun RouteMap(points: List<Triple<Double, Double, Long>>, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
@@ -75,14 +64,15 @@ fun RouteMap(points: List<Triple<Double, Double, Long>>, modifier: Modifier = Mo
                         PropertyFactory.lineColor("#2F7CF6"), PropertyFactory.lineWidth(5f),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)))
                     st.addSource(GeoJsonSource("route-ends", ends))
-                    // EV Remote: start = bigger green dot, end = red dot on top (a round trip shows both).
-                    st.addLayer(CircleLayer("route-start-l", "route-ends").withProperties(
-                        PropertyFactory.circleRadius(9f), PropertyFactory.circleColor(START),
-                        PropertyFactory.circleStrokeColor("#FFFFFF"), PropertyFactory.circleStrokeWidth(3f))
+                    st.addLayer(CircleLayer("route-ends-l", "route-ends").withProperties(
+                        PropertyFactory.circleRadius(6f), PropertyFactory.circleColor("#FFFFFF"),
+                        PropertyFactory.circleStrokeColor("#2F7CF6"), PropertyFactory.circleStrokeWidth(3f))
                         .withFilter(Expression.eq(Expression.get("k"), Expression.literal("start"))))
-                    st.addLayer(CircleLayer("route-end-l", "route-ends").withProperties(
-                        PropertyFactory.circleRadius(6f), PropertyFactory.circleColor(END),
-                        PropertyFactory.circleStrokeColor("#FFFFFF"), PropertyFactory.circleStrokeWidth(2.5f))
+                    // EV Remote: the end is a chequered finish dot, drawn on top.
+                    st.addImage("route-finish", finishDot(ctx.resources.displayMetrics.density))
+                    st.addLayer(SymbolLayer("route-finish-l", "route-ends").withProperties(
+                        PropertyFactory.iconImage("route-finish"), PropertyFactory.iconAllowOverlap(true),
+                        PropertyFactory.iconIgnorePlacement(true))
                         .withFilter(Expression.eq(Expression.get("k"), Expression.literal("end"))))
                     if (points.size >= 2) {
                         val b = LatLngBounds.Builder()
@@ -93,18 +83,27 @@ fun RouteMap(points: List<Triple<Double, Double, Long>>, modifier: Modifier = Mo
             }
             mapView
         })
-        // EV Remote: what the two dots mean.
-        if (points.size >= 2) Row(Modifier.align(Alignment.BottomStart).padding(10.dp)
-            .background(Color(if (dark) 0xCC1B1D21 else 0xCCFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(10.dp).background(Color(0xFF2FB344), CircleShape))
-            Text("Start", style = Type.tiny, color = LocalLf.current.text)
-            Spacer(Modifier.width(6.dp))
-            Box(Modifier.size(10.dp).background(Color(0xFFE5484D), CircleShape))
-            Text("End", style = Type.tiny, color = LocalLf.current.text)
-        }
     }
 }
 
-private const val START = "#2FB344"
-private const val END = "#E5484D"
+/** EV Remote: a round chequered finish marker (black and white squares, white rim, dark outline). */
+private fun finishDot(density: Float): android.graphics.Bitmap {
+    val size = (22 * density).toInt().coerceAtLeast(16)
+    val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+    val cv = android.graphics.Canvas(bmp)
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    val r = size / 2f
+    p.color = 0xFF1A1A1A.toInt(); cv.drawCircle(r, r, r, p)                 // outline
+    p.color = 0xFFFFFFFF.toInt(); cv.drawCircle(r, r, r - 1.2f * density, p) // white rim
+    val inner = r - 3f * density
+    cv.save()
+    cv.clipPath(android.graphics.Path().apply { addCircle(r, r, inner, android.graphics.Path.Direction.CW) })
+    val n = 4
+    val cell = inner * 2 / n
+    val left = r - inner
+    p.color = 0xFF1A1A1A.toInt()
+    for (i in 0 until n) for (j in 0 until n) if ((i + j) % 2 == 0)
+        cv.drawRect(left + i * cell, left + j * cell, left + (i + 1) * cell, left + (j + 1) * cell, p)
+    cv.restore()
+    return bmp
+}
