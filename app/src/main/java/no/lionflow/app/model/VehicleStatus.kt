@@ -272,8 +272,15 @@ data class Trip(
     val endLon: Double? = null,
     /** EV Remote: the server's link to the trip's route points (_links.wayPoints.href), when it gives one. */
     val wayPointsHref: String? = null,
+    /** Battery level (%) when the trip started and ended, when the car reports it. */
+    val batteryStartPct: Double? = null,
+    val batteryEndPct: Double? = null,
+    /** True when [kwh] was worked out by LionFlow (from the battery level or the average), not reported by the car. */
+    val energyEstimated: Boolean = false,
 ) {
     companion object {
+        private fun batteryLevel(t: JSONObject, key: String): Double? =
+            t.optJSONArray(key)?.objects()?.firstOrNull { it.optString("type") == "Electric" }?.num("level")?.takeIf { it in 0.0..100.0 }
         /** EV Remote: names a trip's end point might have; the server's own name isn't documented. */
         val END_KEYS = listOf("endPosition", "stopPosition", "arrivalPosition", "arrival", "endLocation", "stopLocation",
             "endPoint", "stopPoint", "destination", "end", "stop", "lastPosition")
@@ -332,6 +339,8 @@ data class Trip(
                 endLat = end?.first,
                 endLon = end?.second,
                 wayPointsHref = t.obj("_links", "wayPoints")?.str("href")?.takeIf { it.isNotBlank() },
+                batteryStartPct = if (mildHybrid) null else batteryLevel(t, "startEnergies"),
+                batteryEndPct = if (mildHybrid) null else batteryLevel(t, "endEnergies"),
             )
         }
     }

@@ -166,7 +166,7 @@ fun TripsScreen(vm: AppViewModel, ui: UiState, s: AppSettings, wide: Boolean) {
                             if (!mildHybrid) t.avgKwhPer100?.let { androidx.compose.material3.Text((if (rough) "≈ " else "") + String.format(Locale.US, "%.1f kWh/100", it) + " " + tr("from battery"),
                                 style = Type.tiny, color = if (rough) c.muted.copy(alpha = 0.55f) else c.muted) }
                             if (used != null && battery != null && battery > 0) androidx.compose.material3.Text(
-                                String.format(Locale.US, "−%.0f %% · %.1f kWh", used / battery * 100, used), style = Type.tiny, color = c.muted)
+                                String.format(Locale.US, "−%.0f %% · %s%.1f kWh", used / battery * 100, if (t.energyEstimated) "≈ " else "", used), style = Type.tiny, color = c.muted)
                             t.avgLPer100?.let { Text(String.format(Locale.US, "%.1f l/100", it), style = Type.tiny, color = c.muted) }
                             if (s.fuelPrice > 0) t.liters?.let { androidx.compose.material3.Text("≈ " + fuelMoney(it * s.fuelPrice, fuelCurrency), style = Type.tiny, color = c.muted) }
                         }
