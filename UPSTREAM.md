@@ -25,6 +25,9 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
 - Checked up to LionFlow `99ce4ba` (2026-11-27). Taken: 99ce4ba MapScreen car symbol (car seen from above, arrow only
   with a heading; the Mokka-e sends none). Not taken: d187709 (lastPosition: ours already asks it, with the 404 rule;
   petrol cars without fuel data), iOS.
+- Checked up to LionFlow `02df55c` (2026-11-27). Taken (2026-12-01): 02df55c trip energy (`TripEnergy.fill`: the car's
+  figure, else average × km, else battery % drop × usable kWh, else EV Remote's own car-report trip; `energyEstimated`
+  → "≈"). Conflicts kept ours: Trip end position/wayPoints fields, TripsService "from battery" texts. Not taken: tests, iOS.
 
 ## EV Remote changes (kept small so LionFlow updates merge easily)
 
@@ -158,4 +161,7 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   `rememberPrecond(true)`), so the button becomes Stop; error 4 on Stop ("wasn't running") → shown off. Not a failure.
   "Turn off"/`clearScheduledStart` and "Charge now" removed; Charging and Home show "Stop charging" only
   while charging.
+- Trips and routes while the app stays open (AppViewModel `tripsStale`): each status refresh reads the phone's routes
+  again (car position), and the trips too when a newer route or car-report trip exists, a trip of the last 6 h has no
+  energy yet, or 3 h passed (at most every 10 min). Before, trips loaded once per app start.
 - When merging upstream: keep our README.md, UPSTREAM.md, PLAN.md and .github/workflows/build.yml.

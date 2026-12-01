@@ -832,7 +832,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     try { no.lionflow.app.work.GridPreheat.plan(app(), st) } catch (_: Exception) { }
                     if (st.plugged && remote.isSetUp && !ignoresBatteryOptimization() && !settings.raw("askedBatteryOpt").toBoolean()) askBatteryOptimization = true
                 }
-                if (_ui.value.trips.isEmpty() && !_ui.value.tripsLoading) loadTrips()
+                // EV Remote: a trip driven while the app stayed open (a new phone route or car trip), or one whose energy
+                // the server hadn't sent yet, needs the trips again; otherwise only the routes (the phone's position) are read.
+                if (!_ui.value.tripsLoading) { if (tripsStale(now)) loadTrips() else reloadRoutes() }
                 if (!missing) loadAlerts(selected)
                 if (Caps.battery(st) && !st.preconditioningOn && no.lionflow.app.work.ChargeLimit.due(getApplication(), st)) viewModelScope.launch {
                     no.lionflow.app.work.ChargeLimit.check(getApplication(), st)?.let { toast(it); kotlinx.coroutines.delay(4000); refresh() }
@@ -1407,6 +1409,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** True when the brand's server said "no trips" on the first call: then the trips list explains it. */
     var tripsNone by androidx.compose.runtime.mutableStateOf(false)
 
+    /** EV Remote: when the trips were last loaded from the server. */
+    @Volatile private var tripsLoadedAt = 0L
+
+    private fun tripsStale(now: Long): Boolean {
+        val u = _ui.value
+        if (u.trips.isEmpty()) return true
+        if (now - tripsLoadedAt < 10 * 60_000L) return false
+        if (now - tripsLoadedAt > 3 * 3_600_000L) return true
+        val newestRoute = no.lionflow.app.route.Routes.list(getApplication()).maxOfOrNull { it.endMillis } ?: 0L
+        val newestCarTrip = no.lionflow.app.model.CarTrips.list().maxOfOrNull { it.endMillis ?: 0L } ?: 0L
+        if (maxOf(newestRoute, newestCarTrip) > tripsLoadedAt) return true
+        // The server sends a trip's energy some time after it: ask again for trips of the last 6 h without it.
+        return u.trips.any { t -> (t.endMillis ?: 0L) > now - 6 * 3_600_000L && (t.kwh ?: 0.0) <= 0.0 }
+    }
+
     fun loadTrips(daysAsked: Int = 30) {
         val days = maxOf(daysAsked, tripsDays).coerceAtMost(1100)
         tripsDays = days
@@ -1443,10 +1460,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val imported = loadImportedTrips()
                 val merged = withCarTrips((all + imported).distinctBy { it.id }).sortedByDescending { it.startMillis ?: 0L }
                 _ui.update { it.copy(trips = merged, tripsLoading = false) }
+                tripsLoadedAt = System.currentTimeMillis()
                 applyFallbackPosition()
                 loadNewestWayPoints(all)   // EV Remote: car position from the newest trip's way points
                 autoTagNow()
             } catch (e: Exception) {
+                tripsLoadedAt = System.currentTimeMillis()   // not asked again on every refresh
                 _ui.update { it.copy(tripsLoading = false, trips = withCarTrips(loadImportedTrips()).sortedByDescending { t -> t.startMillis ?: 0L }) }
                 toast("Couldn't load trips — ${no.lionflow.app.api.Http.describe(e)}")
             }
