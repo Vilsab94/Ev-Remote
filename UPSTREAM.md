@@ -164,4 +164,5 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
 - Trips and routes while the app stays open (AppViewModel `tripsStale`): each status refresh reads the phone's routes
   again (car position), and the trips too when a newer route or car-report trip exists, a trip of the last 6 h has no
   energy yet, or 3 h passed (at most every 10 min). Before, trips loaded once per app start.
+- Trip route map (RouteMap.kt): start = bigger green dot, end = red dot on top, with a small "Start · End" key.
 - When merging upstream: keep our README.md, UPSTREAM.md, PLAN.md and .github/workflows/build.yml.
