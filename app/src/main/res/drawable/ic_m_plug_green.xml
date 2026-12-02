@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- EV Remote: plug with cable (small widget); plugged in -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- upright: the plug drawn at 45° turned to point up -->
+    <group android:pivotX="12" android:pivotY="12" android:rotation="-45" android:translateY="-1.5">
     <path android:fillColor="@color/mini_green" android:fillType="evenOdd" android:pathData="M10.6 7.4L16.6 13.4L14.1 15.9C12.6 17.4 10.6 17.4 9.1 15.9L8.1 14.9C6.6 13.4 6.6 11.4 8.1 9.9ZM13.4 10.2L11.1 13.1L12.6 13.1L11.6 15.1L14.2 12.1L12.7 12.1Z"/>
     <path android:strokeColor="@color/mini_green" android:strokeWidth="1.8" android:strokeLineCap="round" android:pathData="M12.6 9.4L15.6 6.4M14.6 11.4L17.6 8.4"/>
     <path android:strokeColor="@color/mini_green" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.4 16.6L6.4 18.6C5.4 19.6 4 19 4.3 17.7C4.6 16.4 3.4 15.6 2.5 16.5"/>
+    </group>
 </vector>

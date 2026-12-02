@@ -59,28 +59,28 @@
         </FrameLayout>
     </LinearLayout>
 
-    <!-- Range: bold number, smaller grey unit -->
+    <!-- Range: large medium-weight number, smaller grey unit -->
     <TextView
         android:id="@+id/m_km"
         android:layout_width="match_parent"
-        android:layout_height="38dp"
-        android:autoSizeMaxTextSize="32sp"
+        android:layout_height="42dp"
+        android:autoSizeMaxTextSize="36sp"
         android:autoSizeMinTextSize="20sp"
         android:autoSizeStepGranularity="1sp"
         android:autoSizeTextType="uniform"
-        android:fontFamily="sans-serif"
+        android:fontFamily="sans-serif-medium"
         android:includeFontPadding="false"
+        android:letterSpacing="-0.02"
         android:maxLines="1"
         android:text="—"
         android:textColor="@color/mini_text"
-        android:textSize="32sp"
-        android:textStyle="bold" />
+        android:textSize="36sp" />
 
     <TextView
         android:id="@+id/m_updated"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
         android:maxLines="1"
@@ -88,11 +88,17 @@
         android:textColor="@color/mini_muted"
         android:textSize="12sp" />
 
+    <!-- Even gaps: the spare height is shared above and below the battery block -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:minHeight="8dp" />
+
     <!-- Plug, bolt and % on one line, the battery bar full width under them -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -122,19 +128,47 @@
             android:maxLines="1"
             android:text="—"
             android:textColor="@color/mini_text"
-            android:textSize="16sp" />
+            android:textSize="18sp" />
     </LinearLayout>
 
-    <ProgressBar
-        android:id="@+id/m_bar"
-        style="?android:attr/progressBarStyleHorizontal"
+    <!-- Battery bar: green, orange below 20 %, red below 10 % (RemoteViews can't swap the drawable, so one bar each) -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="8dp"
-        android:layout_marginTop="8dp"
-        android:indeterminate="false"
-        android:max="100"
-        android:progress="0"
-        android:progressDrawable="@drawable/widget_mini_progress" />
+        android:layout_height="10dp"
+        android:layout_marginTop="8dp">
+
+        <ProgressBar
+            android:id="@+id/m_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="10dp"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/widget_mini_progress" />
+
+        <ProgressBar
+            android:id="@+id/m_bar_orange"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="10dp"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/widget_mini_progress_orange"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/m_bar_red"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="10dp"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/widget_mini_progress_red"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <FrameLayout
         android:layout_width="match_parent"

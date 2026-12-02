@@ -97,6 +97,25 @@ class MiniWidget : AppWidgetProvider() {
         private fun updatedAt(snap: org.json.JSONObject?, signedIn: Boolean): String =
             CarWidget.updatedLine(snap, signedIn, short = true)
 
+        /** While charging: when it reaches the limit (or full), e.g. "To 80% by 21:15"; null when the car gives no time. */
+        private fun chargeEnd(ctx: Context, snap: org.json.JSONObject): String? {
+            val min = snap.optInt("remaining", -1)
+            if (!snap.optBoolean("charging") || min < 0) return null
+            val end = snap.optLong("carTime", snap.optLong("fetched", 0L)) + min * 60_000L
+            if (end < System.currentTimeMillis()) return null
+            val at = android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(end))
+            val to = snap.optInt("remainingTo", -1)
+            return if (to in 1..99) tr("To $to% by") + " $at" else tr("Full by") + " $at"
+        }
+
+        /** The car hasn't reported for over 3 hours: the "Updated" line turns orange. */
+        private fun stale(snap: org.json.JSONObject?): Boolean {
+            val t = snap?.optLong("carTime", snap.optLong("fetched", 0L)) ?: return false
+            return t > 0 && System.currentTimeMillis() - t > 3 * 60 * 60_000L
+        }
+
+        private val BARS = intArrayOf(R.id.m_bar, R.id.m_bar_orange, R.id.m_bar_red)
+
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, MiniWidget::class.java))
@@ -125,6 +144,9 @@ class MiniWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.m_pct, "—")
                 v.setTextViewText(R.id.m_km, "—")
                 v.setProgressBar(R.id.m_bar, 100, 0, false)
+                v.setViewVisibility(R.id.m_bar, View.VISIBLE)
+                v.setViewVisibility(R.id.m_bar_orange, View.GONE)
+                v.setViewVisibility(R.id.m_bar_red, View.GONE)
             } else {
                 val battery = snap.optDouble("battery", -1.0)
                 val range = snap.optDouble("range", -1.0)
@@ -132,11 +154,20 @@ class MiniWidget : AppWidgetProvider() {
                 plugged = snap.optBoolean("plugged") || charging
                 precond = held(ctx) ?: snap.optBoolean("precond")
                 delayed = !charging && snap.optBoolean("delayed")
-                v.setTextViewText(R.id.m_pct, if (battery >= 0) "${battery.toInt()}%" else "—")
-                v.setProgressBar(R.id.m_bar, 100, battery.coerceIn(0.0, 100.0).toInt(), false)
+                // Number (green while charging), smaller grey % sign, as with km.
+                v.setTextViewText(R.id.m_pct, if (battery >= 0) android.text.SpannableString("${battery.toInt()}%").apply {
+                    val n = length - 1; val f = android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                    if (charging) setSpan(android.text.style.ForegroundColorSpan(ctx.getColor(R.color.mini_green)), 0, n, f)
+                    setSpan(android.text.style.RelativeSizeSpan(0.67f), n, length, f)
+                    setSpan(android.text.style.ForegroundColorSpan(ctx.getColor(R.color.mini_muted)), n, length, f)
+                } else "—")
+                // Bar colour: green, orange below 20 %, red below 10 %.
+                val bar = when { battery in 0.0..9.99 -> R.id.m_bar_red; battery in 0.0..19.99 -> R.id.m_bar_orange; else -> R.id.m_bar }
+                for (id in BARS) v.setViewVisibility(id, if (id == bar) View.VISIBLE else View.GONE)
+                v.setProgressBar(bar, 100, battery.coerceIn(0.0, 100.0).toInt(), false)
                 // EV Remote's own charge limit, when it's on and the car is plugged in: light green from the battery level up to the limit.
                 val limit = if (s.chargeLimitOn && plugged && battery >= 0 && s.chargeLimitPct > battery) s.chargeLimitPct else 0
-                v.setInt(R.id.m_bar, "setSecondaryProgress", limit)
+                v.setInt(bar, "setSecondaryProgress", limit)
                 val mi = s.distanceUnit == "mi"
                 // Bold number, smaller grey unit, as in the classic EV app widgets.
                 v.setTextViewText(R.id.m_km, if (range >= 0) unitText("${Math.round(if (mi) range * 0.621371 else range)}", " " + tr(if (mi) "mi" else "km"), ctx.getColor(R.color.mini_muted)) else "—")
@@ -154,12 +185,17 @@ class MiniWidget : AppWidgetProvider() {
             v.setImageViewResource(R.id.m_heat_on_icon, if (onLit) R.drawable.ic_m_fan_green else R.drawable.ic_m_fan_dark)
             v.setImageViewResource(R.id.m_heat_off_icon, if (offLit) R.drawable.ic_m_fan_off_red else R.drawable.ic_m_fan_off_dark)
 
-            val line = WidgetData.status(ctx) ?: updatedAt(snap, signedIn)
-            v.setTextViewText(R.id.m_updated, tr(when (sending) {
-                "on" -> "Starting pre-heating…"
-                "off" -> "Stopping pre-heating…"
+            val status = WidgetData.status(ctx)
+            val end = if (status == null && snap != null && signedIn) chargeEnd(ctx, snap) else null
+            val line = status?.let { tr(it) } ?: end ?: tr(updatedAt(snap, signedIn))
+            v.setTextViewText(R.id.m_updated, when (sending) {
+                "on" -> tr("Starting pre-heating…")
+                "off" -> tr("Stopping pre-heating…")
                 else -> line
-            }))
+            })
+            // Old data (no report for over 3 h): orange, so it's clear a refresh is worth it.
+            val old = sending == null && status == null && end == null && signedIn && stale(snap)
+            v.setTextColor(R.id.m_updated, ctx.getColor(if (old) R.color.mini_orange_text else R.color.mini_muted))
 
             v.setOnClickPendingIntent(R.id.m_root, PendingIntent.getActivity(
                 ctx, 11, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

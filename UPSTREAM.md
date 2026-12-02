@@ -188,5 +188,9 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   the limit, secondaryProgress in widget_mini_progress; ChargeLimitCard refreshes the widget); a grey panel with solid fan icons: pre-heating on
   (the fan icon itself turns green while running; the off fan red while sent). The buttons run `MiniPreheatWorker`: same steps as the app's
   button, grid power first when "grid power for schedules" is on; the state is held 5 min. `CarWidget.updateAll`
-  also updates it.
+  also updates it. Range in medium weight (not bold); plug drawn upright (group rotated -45°); % number green while
+  charging, the % sign smaller and grey; bar 10dp, orange below 20 %, red below 10 % (three ProgressBars, one shown,
+  as RemoteViews can't swap the drawable); while charging the line under the range says "To 80% by 21:15" / "Full by …"
+  (carTime + remaining); no car report for over 3 h turns that line orange; the spare height is split above and below
+  the battery block.
 - When merging upstream: keep our README.md, UPSTREAM.md, PLAN.md and .github/workflows/build.yml.
