@@ -85,14 +85,25 @@ fun ChargeLogSection(ui: UiState, s: AppSettings) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     var logY by remember { mutableStateOf<Float?>(null) }
     Box(Modifier.fillMaxWidth().onGloballyPositioned { logY = it.positionInParent().y }) { SectionTitle("Charging log") }
-    // Keyed on the position only: clearing the flag must not restart (and so cancel) the scroll.
-    LaunchedEffect(logY != null) {
-        val y = logY ?: return@LaunchedEffect
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as no.lionflow.app.LionFlowApp
+    // Runs once when the screen opens. The screen may still be laying out (cards above can change height in the
+    // first frames), so keep jumping for up to ~1 s until the log's heading stays at the top.
+    LaunchedEffect(Unit) {
         if (!ChargeLogJump.pending || scroll == null) return@LaunchedEffect
-        ChargeLogJump.pending = false
-        // Wait a frame so the screen's full height is known, then jump straight there.
-        androidx.compose.runtime.withFrameNanos { }
-        scroll.scrollTo(((logY ?: y) + with(density) { 12.dp.toPx() }).toInt())
+        val gap = with(density) { 12.dp.toPx() }
+        var steady = 0
+        try {
+            for (frame in 0 until 60) {
+                androidx.compose.runtime.withFrameNanos { }
+                val y = logY ?: continue
+                if (scroll.maxValue == Int.MAX_VALUE) continue   // height not known yet
+                val target = (y + gap).toInt().coerceIn(0, scroll.maxValue)
+                if (kotlin.math.abs(scroll.value - target) <= 2) { if (++steady >= 6) break } else { steady = 0; scroll.scrollTo(target) }
+            }
+        } finally {
+            ChargeLogJump.pending = false
+            app.remote.addLog("charging log jump: heading ${logY?.toInt()} px, scrolled to ${scroll.value} of ${scroll.maxValue}")
+        }
     }
 
     // ---- totals for the last 30 days ----
