@@ -383,6 +383,18 @@ object ChargePower {
         if (st == null || !st.isCharging) return null
         // EV Remote: the Mokka-e's on-board charger takes at most 11 kW on AC (was 23).
         val max = if (st.chargingMode == "Quick") 250.0 else AC_MAX_KW
+        // EV Remote: first from the car's own "range added per hour": km/h ÷ km per % = %/h, × usable kWh per %.
+        // Km per % comes from this report's range and level (else the last one learned), so it matches the car's sums.
+        st.chargingRateKmh?.takeIf { it > 0 }?.let { rate ->
+            val pct = st.batteryPct
+            val range = st.rangeKm
+            val perPct = (if (pct != null && pct >= 5 && range != null && range > 0 && !st.rangeEstimated) range / pct else null)
+                ?: prefs?.getFloat(k("kmPerPct"), 0f)?.toDouble()?.takeIf { it > 0 }
+            if (perPct != null && perPct in 1.0..10.0) {
+                val kw = rate / perPct * usableKwh(st) / 100.0
+                if (kw in 0.5..max) return Reading(kw, true)
+            }
+        }
         val samples = load()
         val newest = samples.lastOrNull()
         if (newest != null) {

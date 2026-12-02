@@ -103,7 +103,7 @@ fun ChargingScreen(vm: AppViewModel, ui: UiState, s: AppSettings, wide: Boolean)
         // EV Remote: one big switch instead of "Charge now" / "Stop charging": Delayed while charging stops it.
         DelayedStartControl(vm, ui, s, st)
         Text(
-            "Charging power is worked out by EV Remote (the car only reports range per hour): measured from the energy added between two car reports, or estimated from the time left until then. The car only knows \"charge now\" or \"wait for the scheduled start\": the switch above shows which one the car is set to and changes it.",
+            "Charging power is worked out by EV Remote (the car only reports range per hour): from that range per hour and the car's km per %, else from the energy added between two car reports, or estimated from the time left. The car only knows \"charge now\" or \"wait for the scheduled start\": the switch above shows which one the car is set to and changes it.",
             style = Type.tiny, color = c.muted,
         )
         if (vm.remoteReady) ChargeLimitCard(vm, ui, s) else RemoteSetupHint(vm)

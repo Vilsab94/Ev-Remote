@@ -167,4 +167,6 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
 - Trip route map (RouteMap.kt): the end is a chequered finish dot (bitmap `finishDot`, SymbolLayer) on top; start as before.
 - Charging kW (ChargePower.reading): measured over the oldest report up to 70 min back (samples kept 75 min), not the
   newest 4–40 min back; AC at most 11.5 kW (was 23). Whole-% levels sent late gave 21 kW on an 11 kW charger.
+  Before that: from the car's range added per hour ÷ km per % (this report's range ÷ level, else learned) × usable kWh per %
+  (56 km/h at 2.25 km/% ≈ 10.7 kW).
 - When merging upstream: keep our README.md, UPSTREAM.md, PLAN.md and .github/workflows/build.yml.
