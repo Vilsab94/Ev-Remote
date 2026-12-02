@@ -181,8 +181,8 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   tap a place to show only it. Drawn with plain Compose boxes, no chart library. Icon `LfIcons.Chart`.
 - Home "Charging this month" opens the Charging tab at the charging log (`ChargeLogJump`, `LocalScreenScroll` from
   `ScreenColumn` in Root.kt).
-- Small widget (widget/MiniWidget.kt, layout widget_mini, xml widget_mini_info, 3×2, white, colours mini_*): name, big
-  range with a small grey unit, "Updated 10 min ago" (as the app), round refresh button; plug
+- Small widget (widget/MiniWidget.kt, layout widget_mini, xml widget_mini_info, 2×2, light grey, colours mini_*): name + refresh button, big
+  range with a small grey unit, "Updated 10 min ago" (as the app); plug
   (green = plugged in), bolt (green = charging), battery bar, %; a grey panel with solid fan icons: pre-heating on
   (the fan icon itself turns green while running; the off fan red while sent). The buttons run `MiniPreheatWorker`: same steps as the app's
   button, grid power first when "grid power for schedules" is on; the state is held 5 min. `CarWidget.updateAll`
