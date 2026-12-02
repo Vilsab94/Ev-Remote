@@ -41,6 +41,7 @@ import no.lionflow.app.ui.theme.Type
 fun ChargeLimitCard(vm: AppViewModel, ui: UiState, s: AppSettings) {
     val c = LocalLf.current
     val confirm = LocalConfirm.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val st = ui.status
     var pct by remember(s.chargeLimitPct) { mutableFloatStateOf(s.chargeLimitPct.toFloat()) }
 
@@ -72,13 +73,14 @@ fun ChargeLimitCard(vm: AppViewModel, ui: UiState, s: AppSettings) {
             }
             Toggle(s.chargeLimitOn, "EV Remote charge limit") { on ->
                 vm.settings.update { it.copy(chargeLimitOn = on, chargeForce = if (on) it.chargeForce else false) }
+                no.lionflow.app.widget.MiniWidget.updateAll(ctx)
                 // Without our limit, "charge past the car's limit" would just mean 100 %: put the car back on its own limit.
                 if (!on && s.chargeForce && st != null && st.chargeType == "Full") vm.setCarChargeLimit(true)
             }
         }
         Slider(
             value = pct, onValueChange = { pct = (Math.round(it / 5f) * 5).toFloat() },
-            onValueChangeFinished = { vm.settings.update { it.copy(chargeLimitPct = pct.toInt()) } },
+            onValueChangeFinished = { vm.settings.update { it.copy(chargeLimitPct = pct.toInt()) }; no.lionflow.app.widget.MiniWidget.updateAll(ctx) },
             valueRange = 50f..100f, steps = 9,
             colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.raised),
         )
