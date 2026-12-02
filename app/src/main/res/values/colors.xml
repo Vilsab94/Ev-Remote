@@ -11,4 +11,5 @@
     <color name="widget_text">#F2F3F5</color>
     <color name="widget_muted">#9A9EA6</color>
     <color name="widget_accent">#F5C400</color>
+    <color name="widget_green">#3FB68B</color>
 </resources>

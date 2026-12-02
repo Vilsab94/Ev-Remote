@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">EV Remote</string>
     <string name="widget_description">Battery, charging, range and temperatures</string>
+    <string name="widget_mini_description">Battery, charging and pre-heating, small</string>
 </resources>

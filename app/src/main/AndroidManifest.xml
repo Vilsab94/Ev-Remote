@@ -78,6 +78,18 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info" />
         </receiver>
+        <!-- EV Remote: small widget (battery %, charging, pre-heating, refresh) -->
+        <receiver
+            android:name=".widget.MiniWidget"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_mini_info" />
+        </receiver>
 
         <!-- Route tracking: notices when the phone connects to the car's Bluetooth -->
         <receiver

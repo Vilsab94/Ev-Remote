@@ -141,6 +141,7 @@ class CarWidget : AppWidgetProvider() {
             val mgr = AppWidgetManager.getInstance(ctx)
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, CarWidget::class.java))
             if (ids.isNotEmpty()) render(ctx, mgr, ids)
+            MiniWidget.updateAll(ctx)   // EV Remote: the small widget shows the same data
         }
 
         fun render(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
@@ -239,7 +240,7 @@ class CarWidget : AppWidgetProvider() {
                 setSpan(android.text.style.RelativeSizeSpan(f), big.length, big.length + small.length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
 
-        private fun updatedLine(snap: JSONObject?, signedIn: Boolean, short: Boolean = false): String {
+        internal fun updatedLine(snap: JSONObject?, signedIn: Boolean, short: Boolean = false): String {
             if (!signedIn) return "Open EV Remote to sign in"
             if (snap == null) return "Tap ↻ to load your car"
             val now = System.currentTimeMillis()
