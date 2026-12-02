@@ -777,7 +777,7 @@ fun ChargingSummary(vm: AppViewModel, ui: UiState, s: AppSettings) {
     val c = LocalLf.current
     val st = ui.status
     val confirm = LocalConfirm.current
-    LfCard(onClick = { vm.setTab(Tab.Charging) }) {
+    LfCard(onClick = { ChargeLogJump.pending = true; vm.setTab(Tab.Charging) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Charging", style = Type.label, color = c.text, modifier = Modifier.weight(1f))
             no.lionflow.app.ui.components.Pill(if (st?.isCharging == true) "Charging" else if (st?.plugged == true) "Plugged in" else "Unplugged", c.okBg, c.okText)
@@ -881,7 +881,7 @@ private fun MonthCostCard(vm: AppViewModel) {
     val kwhSum = month.sumOf { it.kwh }
     val homeKwh = month.filter { no.lionflow.app.model.ChargeLog.match(it, cfg).kind == "home" }.sumOf { it.kwh }
     val cost = month.sumOf { it.kwh * (no.lionflow.app.model.ChargeLog.match(it, cfg).price ?: 0.0) }
-    LfCard(onClick = { vm.setTab(Tab.Charging) }) {
+    LfCard(onClick = { ChargeLogJump.pending = true; vm.setTab(Tab.Charging) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Charging this month", style = Type.label, color = c.text, modifier = Modifier.weight(1f))
             Text("${month.size} sessions", style = Type.tiny, color = c.muted)

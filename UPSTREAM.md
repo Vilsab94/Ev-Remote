@@ -179,4 +179,6 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   month, this/last year) plus all. A chart button on both cards opens `ChargeChartSheet`: bars per week (8/16) or month
   (6/12/24), kWh or cost, total or stacked by place (colours fixed by all-time kWh), tap a bar for that period per place,
   tap a place to show only it. Drawn with plain Compose boxes, no chart library. Icon `LfIcons.Chart`.
+- Home "Charging this month" opens the Charging tab at the charging log (`ChargeLogJump`, `LocalScreenScroll` from
+  `ScreenColumn` in Root.kt).
 - When merging upstream: keep our README.md, UPSTREAM.md, PLAN.md and .github/workflows/build.yml.

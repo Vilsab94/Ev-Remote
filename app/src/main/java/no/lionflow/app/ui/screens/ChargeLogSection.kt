@@ -22,6 +22,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -77,7 +80,18 @@ fun ChargeLogSection(ui: UiState, s: AppSettings) {
     var editPlaces by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<ChargeSession?>(null) }
 
-    SectionTitle("Charging log")
+    // EV Remote: "Charging this month" on Home opens the Charging tab here, at the log, not at the top.
+    val scroll = no.lionflow.app.ui.LocalScreenScroll.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var logY by remember { mutableStateOf<Float?>(null) }
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { logY = it.positionInParent().y }) { SectionTitle("Charging log") }
+    LaunchedEffect(ChargeLogJump.pending, logY) {
+        val y = logY
+        if (ChargeLogJump.pending && y != null && scroll != null) {
+            ChargeLogJump.pending = false
+            scroll.animateScrollTo((y + with(density) { 12.dp.toPx() }).toInt())
+        }
+    }
 
     // ---- totals for the last 30 days ----
     val since = System.currentTimeMillis() - 30 * 86_400_000L
@@ -165,6 +179,9 @@ fun ChargeLogSection(ui: UiState, s: AppSettings) {
     if (editPlaces) PlacesDialog(cfg, ui) { editPlaces = false }
     detail?.let { d -> SessionDialog(d, cfg, s, canDelete = d.id != active?.id) { detail = null } }
 }
+
+/** EV Remote: set before switching to the Charging tab to land on the charging log. */
+object ChargeLogJump { var pending by mutableStateOf(false) }
 
 /** EV Remote: the group a session counts under in "By place": a saved place's name, else "Other places". */
 private fun placeKey(m: no.lionflow.app.model.PlaceMatch) = if (m.kind == "home" || m.kind == "known") m.label else "Other places"

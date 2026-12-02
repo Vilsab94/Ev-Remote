@@ -359,6 +359,9 @@ private fun TabScreens(vm: AppViewModel, ui: UiState, settings: AppSettings, wid
     }
 }
 
+/** EV Remote: the scroll of the screen being shown, so a section can scroll itself into view. */
+val LocalScreenScroll = staticCompositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
+
 /** Shared screen container: scrolls, respects system bars, and keeps content at a readable width on big screens. */
 @Composable
 fun ScreenColumn(wide: Boolean = false, maxWidth: Int = 720, content: @Composable ColumnScope.() -> Unit) {
@@ -372,7 +375,7 @@ fun ScreenColumn(wide: Boolean = false, maxWidth: Int = 720, content: @Composabl
                 .verticalScroll(scroll)
                 .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            content = content,
+            content = { CompositionLocalProvider(LocalScreenScroll provides scroll) { content() } },
         )
     }
 }
