@@ -112,9 +112,13 @@ fun ChargeLogSection(ui: UiState, s: AppSettings) {
 
     CostCard(sessions, cfg)
 
+    // EV Remote: kWh per place; tapping one shows only its sessions below.
+    var placeFilter by remember { mutableStateOf<String?>(null) }
+    PlacesCard(sessions, cfg, placeFilter) { placeFilter = if (placeFilter == it) null else it }
+
     // ---- session in progress ----
     active?.let { a ->
-        LfCard {
+        LfCard(onClick = { detail = a }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LfIcon(LfIcons.Bolt, c.accentInk, 18.dp)
                 Text("Charging now · since ${SimpleDateFormat(no.lionflow.app.ui.l10n.TimeFmt.pattern("HH:mm"), no.lionflow.app.ui.l10n.L10n.locale).format(Date(a.start))}", style = Type.body.copy(fontWeight = FontWeight.SemiBold), color = c.text)
@@ -127,15 +131,24 @@ fun ChargeLogSection(ui: UiState, s: AppSettings) {
     if (sessions.isEmpty()) {
         if (active == null) Text("No charging sessions yet. EV Remote logs a session each time it sees the car charging (it checks every ~10 minutes while charging).", style = Type.small, color = c.muted)
     } else {
+        val shown = placeFilter?.let { f -> sessions.filter { placeKey(ChargeLog.match(it, cfg)) == f } } ?: sessions
         LfCard {
-            val list = if (showAll) sessions else sessions.take(12)
+            placeFilter?.let { f ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Only $f · ${shown.size} sessions · ${kwh(shown.sumOf { it.kwh })}", style = Type.small.copy(fontWeight = FontWeight.SemiBold), color = c.text, modifier = Modifier.weight(1f))
+                    Text("Show all", style = Type.small.copy(fontWeight = FontWeight.SemiBold), color = c.accentInk,
+                        modifier = Modifier.clickable { placeFilter = null }.padding(vertical = 6.dp))
+                }
+                Divider()
+            }
+            val list = if (showAll) shown else shown.take(12)
             list.forEachIndexed { i, sess ->
                 if (i > 0) Divider()
                 SessionRow(sess, cfg) { detail = sess }
             }
-            if (sessions.size > 12) {
+            if (shown.size > 12) {
                 Divider()
-                Text(if (showAll) "Show fewer" else "Show all ${sessions.size}", style = Type.small.copy(fontWeight = FontWeight.SemiBold), color = c.accentInk,
+                Text(if (showAll) "Show fewer" else "Show all ${shown.size}", style = Type.small.copy(fontWeight = FontWeight.SemiBold), color = c.accentInk,
                     modifier = Modifier.fillMaxWidth().clickable { showAll = !showAll }.padding(vertical = 8.dp))
             }
         }
@@ -147,7 +160,86 @@ fun ChargeLogSection(ui: UiState, s: AppSettings) {
     )
 
     if (editPlaces) PlacesDialog(cfg, ui) { editPlaces = false }
-    detail?.let { d -> SessionDialog(d, cfg, s) { detail = null } }
+    detail?.let { d -> SessionDialog(d, cfg, s, canDelete = d.id != active?.id) { detail = null } }
+}
+
+/** EV Remote: the group a session counts under in "By place": a saved place's name, else "Other places". */
+private fun placeKey(m: no.lionflow.app.model.PlaceMatch) = if (m.kind == "home" || m.kind == "known") m.label else "Other places"
+
+/** EV Remote: kWh (and cost, where priced) per place, for a chosen period. Tapping a place filters the sessions. */
+@Composable
+private fun PlacesCard(sessions: List<ChargeSession>, cfg: PlacesConfig, selected: String?, onPick: (String) -> Unit) {
+    val c = LocalLf.current
+    if (sessions.isEmpty()) return
+    var period by remember { mutableStateOf(0) }   // 0 = 30 days, 1 = this year, 2 = all
+    val from = when (period) {
+        0 -> System.currentTimeMillis() - 30 * 86_400_000L
+        1 -> java.util.Calendar.getInstance().apply { set(java.util.Calendar.DAY_OF_YEAR, 1); set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0) }.timeInMillis
+        else -> 0L
+    }
+    val groups = sessions.filter { it.start >= from }.map { it to ChargeLog.match(it, cfg) }.groupBy { placeKey(it.second) }
+        .map { (k, v) -> Triple(k, v, v.sumOf { it.first.kwh }) }.sortedByDescending { it.third }
+    LfCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("By place", style = Type.label, color = c.text, modifier = Modifier.weight(1f))
+            listOf("30 days", "This year", "All").forEachIndexed { i, l ->
+                val sel = period == i
+                Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp)).background(if (sel) c.accent else c.raised).clickable { period = i }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)) {
+                    Text(l, style = Type.tiny.copy(fontWeight = FontWeight.SemiBold), color = if (sel) c.onAccent else c.text2)
+                }
+            }
+        }
+        if (groups.isEmpty()) Text("No sessions in this period.", style = Type.small, color = c.muted)
+        groups.forEachIndexed { i, (key, list, sum) ->
+            if (i > 0) Divider()
+            val priced = list.filter { it.second.price != null }
+            val cost = priced.sumOf { it.first.kwh * (it.second.price ?: 0.0) }
+            Row(Modifier.fillMaxWidth().clickable { onPick(key) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(key, style = Type.body.copy(fontWeight = if (key == selected) FontWeight.SemiBold else FontWeight.Normal),
+                        color = if (key == selected) c.accentInk else c.text)
+                    Text("${list.size} sessions" + if (priced.isNotEmpty()) " · ≈ ${money(cost, cfg.currency)}" else "", style = Type.tiny, color = c.muted)
+                }
+                Text(kwh(sum), style = Type.stat.copy(fontSize = 18.sp), color = c.text)
+            }
+        }
+        Text("Tap a place to see only its sessions.", style = Type.tiny, color = c.muted)
+    }
+}
+
+/** EV Remote: name the spot where a session charged; its position is kept, never shown. */
+@Composable
+private fun AddPlaceDialog(sess: ChargeSession, cfg: PlacesConfig, onClose: () -> Unit) {
+    val c = LocalLf.current
+    var name by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    val canHome = cfg.home?.lat == null
+    var home by remember { mutableStateOf(false) }
+    val colors = fieldColors()
+    AlertDialog(
+        onDismissRequest = onClose, containerColor = c.card,
+        title = { Text("Add this place", color = c.text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canHome) Row(Modifier.fillMaxWidth().clickable { home = !home }, verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = home, onCheckedChange = { home = it })
+                    Text("This is my home", style = Type.body, color = c.text)
+                }
+                if (!home) OutlinedTextField(modifier = Modifier.fillMaxWidth(), value = name, onValueChange = { name = it.take(30) }, singleLine = true, colors = colors,
+                    label = { Text("Name (e.g. Work, Mall)") })
+                OutlinedTextField(modifier = Modifier.fillMaxWidth(), value = price, onValueChange = { price = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(6) },
+                    singleLine = true, colors = colors, label = { Text("Price per kWh (optional, 0 = free)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                Text("Sessions within ${ChargeLog.PLACE_RADIUS_M.toInt()} m of where the car stood count as this place.", style = Type.tiny, color = c.muted)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = home || name.isNotBlank(), onClick = {
+                ChargeLog.addPlaceFrom(sess, name, home, price.replace(',', '.').toDoubleOrNull()); onClose()
+            }) { Text("Save", color = c.accentInk) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel", color = c.muted) } },
+    )
 }
 
 @Composable
@@ -173,9 +265,10 @@ private fun SessionRow(sess: ChargeSession, cfg: PlacesConfig, onClick: () -> Un
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun SessionDialog(sess: ChargeSession, cfg: PlacesConfig, s: AppSettings, onClose: () -> Unit) {
+private fun SessionDialog(sess: ChargeSession, cfg: PlacesConfig, s: AppSettings, canDelete: Boolean = true, onClose: () -> Unit) {
     val c = LocalLf.current
     val m = ChargeLog.match(sess, cfg)
+    var addPlace by remember { mutableStateOf(false) }
     val day = SimpleDateFormat("EEE d MMM yyyy", no.lionflow.app.ui.l10n.L10n.locale)
     val hm = SimpleDateFormat(no.lionflow.app.ui.l10n.TimeFmt.pattern("HH:mm"), no.lionflow.app.ui.l10n.L10n.locale)
     var confirmDelete by remember { mutableStateOf(false) }
@@ -241,13 +334,23 @@ private fun SessionDialog(sess: ChargeSession, cfg: PlacesConfig, s: AppSettings
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 LfIcon(LfIcons.Pin, c.muted, 20.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(when (m.kind) { "home" -> "Home"; "known" -> "${m.label} (your charger)"; else -> sess.source ?: "Public / other" }, style = Type.label, color = c.text)
-                    Text(sess.address ?: if (sess.lat == null) "The car didn't report a position" else "Looking up address…", style = Type.small, color = c.muted)
+                    // EV Remote: a saved place shows its name; otherwise "Add this place" (the position is never shown).
+                    val saved = m.kind == "home" || m.kind == "known"
+                    Text(when (m.kind) { "home" -> "Home"; "known" -> m.label; else -> sess.source ?: if (sess.lat == null) "Unknown place" else "Not a saved place" }, style = Type.label, color = c.text)
+                    Text(when {
+                        saved -> "Saved place"
+                        sess.lat == null -> "Neither the car nor the phone gave a position"
+                        else -> sess.address ?: "Where the phone left the car"
+                    }, style = Type.small, color = c.muted)
                 }
+                if (m.kind != "home" && m.kind != "known" && sess.lat != null)
+                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(c.accent).clickable { addPlace = true }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text("Add place", style = Type.small.copy(fontWeight = FontWeight.SemiBold), color = c.onAccent)
+                    }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { if (confirmDelete) { ChargeLog.delete(sess.id); onClose() } else confirmDelete = true }) {
+                if (canDelete) TextButton(onClick = { if (confirmDelete) { ChargeLog.delete(sess.id); onClose() } else confirmDelete = true }) {
                     Text(if (confirmDelete) "Tap again to delete" else "Delete session", color = c.danger)
                 }
                 Spacer(Modifier.weight(1f))
@@ -255,6 +358,7 @@ private fun SessionDialog(sess: ChargeSession, cfg: PlacesConfig, s: AppSettings
             }
         }
     }
+    if (addPlace) AddPlaceDialog(sess, cfg) { addPlace = false }
 }
 
 @Composable
@@ -311,14 +415,14 @@ private fun PlacesDialog(cfg: PlacesConfig, ui: UiState, onClose: () -> Unit) {
                     Divider()
                     PlaceRow(LfIcons.Pin, c.blueInk, c.raisedBlue, k.name, k, cfg.currency) { editing = k }
                 }
-                if (cfg.known.size < 5) {
+                if (cfg.known.size < ChargeLog.MAX_KNOWN) {
                     Divider()
                     Row(Modifier.fillMaxWidth().clickable { editing = ChargePlace("k" + System.currentTimeMillis(), "", "", null, null, 0.0) }.padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).border(1.5.dp, c.line2, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { LfIcon(LfIcons.Plus, c.accentInk, 18.dp) }
                         Column(Modifier.weight(1f)) {
                             Text("Add a charger", style = Type.label, color = c.accentInk)
-                            Text("Work, cabin, a friend's place · ${5 - cfg.known.size} left", style = Type.tiny, color = c.muted)
+                            Text("Work, cabin, a friend's place · ${ChargeLog.MAX_KNOWN - cfg.known.size} left · or from a charging session", style = Type.tiny, color = c.muted)
                         }
                     }
                 }
@@ -368,10 +472,10 @@ private fun PlaceRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tint
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(bg), contentAlignment = Alignment.Center) { LfIcon(icon, tint, 20.dp) }
         Column(Modifier.weight(1f)) {
             Text(title.ifBlank { "Charger" }, style = Type.label, color = c.text)
-            Text(if (set) p!!.address.ifBlank { "Location set" } else "Not set — tap to add", style = Type.tiny, color = if (set) c.muted else c.accentInk, maxLines = 1)
+            Text(if (set) p!!.address.ifBlank { "Saved from a charging session" } else "Not set — tap to add", style = Type.tiny, color = if (set) c.muted else c.accentInk, maxLines = 1)
         }
-        if (set) Box(Modifier.clip(RoundedCornerShape(10.dp)).background(c.raised).padding(horizontal = 10.dp, vertical = 5.dp)) {
-            Text(if (p!!.price == 0.0) "Free" else "${p.price} $currency/kWh", style = Type.tiny.copy(fontWeight = FontWeight.SemiBold), color = c.text)
+        if (set && p!!.price >= 0) Box(Modifier.clip(RoundedCornerShape(10.dp)).background(c.raised).padding(horizontal = 10.dp, vertical = 5.dp)) {
+            Text(if (p.price == 0.0) "Free" else "${p.price} $currency/kWh", style = Type.tiny.copy(fontWeight = FontWeight.SemiBold), color = c.text)
         }
         LfIcon(LfIcons.Chevron, c.muted, 16.dp)
     }
@@ -405,7 +509,8 @@ private fun PlaceEditor(p: ChargePlace, ui: UiState, onClose: () -> Unit) {
     val isHome = p.id == "home"
     var name by remember { mutableStateOf(p.name) }
     var address by remember { mutableStateOf(p.address) }
-    var price by remember { mutableStateOf(if (p.price > 0) p.price.toString() else "") }
+    // EV Remote: empty = no price (stored as −1), 0 = free.
+    var price by remember { mutableStateOf(if (p.price >= 0 && p.lat != null) p.price.toString() else "") }
     var lat by remember { mutableStateOf(p.lat) }
     var lon by remember { mutableStateOf(p.lon) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -416,8 +521,8 @@ private fun PlaceEditor(p: ChargePlace, ui: UiState, onClose: () -> Unit) {
     fun store(la: Double?, lo: Double?) {
         val cfg = ChargeLog.places.value
         val np = p.copy(name = if (isHome) "Home" else name.trim().ifBlank { "Charger" }, address = address.trim(), lat = la, lon = lo,
-            price = price.replace(',', '.').toDoubleOrNull() ?: 0.0)
-        ChargeLog.savePlaces(if (isHome) cfg.copy(home = np) else cfg.copy(known = (cfg.known.filter { it.id != p.id } + np).take(5)))
+            price = price.replace(',', '.').toDoubleOrNull() ?: -1.0)
+        ChargeLog.savePlaces(if (isHome) cfg.copy(home = np) else cfg.copy(known = (cfg.known.filter { it.id != p.id } + np).take(ChargeLog.MAX_KNOWN)))
         onClose()
     }
 
@@ -434,8 +539,8 @@ private fun PlaceEditor(p: ChargePlace, ui: UiState, onClose: () -> Unit) {
                         scope.launch { try { ChargeLog.reverseGeocode(carLat, carLon)?.let { address = it; lat = carLat; lon = carLon } } catch (_: Exception) { } }
                     }.padding(vertical = 4.dp))
                 OutlinedTextField(modifier = Modifier.fillMaxWidth(), value = price, onValueChange = { price = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(6) }, singleLine = true, colors = colors,
-                    label = { Text("Price per kWh (empty = free)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                Text(if (isHome) "Sessions within 50 m of this spot count as home." else "Sessions within 75 m of this spot use this charger's price.", style = Type.tiny, color = c.muted)
+                    label = { Text("Price per kWh (empty = no price, 0 = free)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                Text("Sessions within ${ChargeLog.PLACE_RADIUS_M.toInt()} m of this spot count as this place.", style = Type.tiny, color = c.muted)
                 status?.let { Text(it, style = Type.tiny, color = c.text2) }
             }
         },

@@ -121,6 +121,7 @@ object ChargeLog {
 
     private var prefs: SharedPreferences? = null
     private var cacheDir: File? = null
+    private var appCtx: Context? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _sessions = MutableStateFlow<List<ChargeSession>>(emptyList())
@@ -139,6 +140,7 @@ object ChargeLog {
     fun init(ctx: Context, currentVin: String?) {
         prefs = ctx.getSharedPreferences("charge_log", Context.MODE_PRIVATE)
         cacheDir = ctx.cacheDir
+        appCtx = ctx.applicationContext
         vin = currentVin.orEmpty()
         // Older versions kept one log; it belongs to the car that was selected then.
         val p = prefs!!
@@ -149,6 +151,7 @@ object ChargeLog {
         _sessions.value = loadSessions()
         _active.value = loadActive()?.let { activeToSession(it) }
         _places.value = loadPlaces()
+        fillPhonePositions()
         fillAddresses()
     }
 
@@ -180,6 +183,31 @@ object ChargeLog {
         _active.value = loadActive()?.let { activeToSession(it) }
     }
 
+    /**
+     * EV Remote: the Mokka-e sends no position, so a session gets the phone's: the end of the newest route recorded
+     * before it started (route tracking stops when the phone leaves the car's Bluetooth), up to 3 days back.
+     * Kept on the phone only; never shown as coordinates.
+     */
+    private fun phonePosition(t: Long): Pair<Double, Double>? = try {
+        val ctx = appCtx
+        if (ctx == null) null else no.lionflow.app.route.Routes.list(ctx)
+            .filter { it.endMillis <= t + 10 * 60_000L && it.endMillis >= t - 3 * 86_400_000L }
+            .maxByOrNull { it.endMillis }
+            ?.let { no.lionflow.app.route.Routes.points(it.file).lastOrNull() }?.let { it.first to it.second }
+    } catch (_: Exception) { null }
+
+    /** EV Remote: sessions saved without a position get the phone's (see [phonePosition]). */
+    private fun fillPhonePositions() {
+        scope.launch {
+            val list = loadSessions()
+            var changed = false
+            val filled = list.map { s ->
+                if (s.lat != null) s else phonePosition(s.start)?.let { (la, lo) -> changed = true; s.copy(lat = la, lon = lo) } ?: s
+            }
+            if (changed) { save(filled); fillAddresses() }
+        }
+    }
+
     private fun fillAddresses() {
         // Fill in any addresses that couldn't be looked up earlier (offline).
         _sessions.value.filter { it.address == null && it.lat != null }.take(3).forEach { lookupAddress(it.id) }
@@ -199,13 +227,16 @@ object ChargeLog {
 
         if (st.isCharging) {
             val kw = ChargePower.reading(st)?.takeIf { it.measured }?.kw
+            // EV Remote: no position from the car → the phone's, where it left the car before this session.
+            val pos = if (st.lat != null && st.lon != null) st.lat to st.lon
+                else if (a == null || a.isNull("lat")) phonePosition(a?.optLong("start") ?: t) else null
             if (a == null) {
                 a = JSONObject().put("start", t).put("startPct", pct).put("startKwh", st.residualKwh ?: JSONObject.NULL)
-                    .put("lat", st.lat ?: JSONObject.NULL).put("lon", st.lon ?: JSONObject.NULL)
+                    .put("lat", pos?.first ?: JSONObject.NULL).put("lon", pos?.second ?: JSONObject.NULL)
                     .put("mode", st.chargingMode ?: JSONObject.NULL).put("peak", kw ?: JSONObject.NULL)
                     .put("usable", ChargePower.usableKwh(st))
             } else {
-                if (a.isNull("lat") && st.lat != null) a.put("lat", st.lat).put("lon", st.lon)
+                if (a.isNull("lat") && pos != null) a.put("lat", pos.first).put("lon", pos.second)
                 if (kw != null && (a.isNull("peak") || kw > a.optDouble("peak"))) a.put("peak", kw)
                 if (st.chargingMode == "Quick") a.put("mode", "Quick")
                 a.put("usable", ChargePower.usableKwh(st)) // corrected battery size applies to a session already running
@@ -255,16 +286,36 @@ object ChargeLog {
 
     // ---------------- places ----------------
 
+    /** EV Remote: sessions within this distance of a saved place count as that place (was 50 m home, 75 m others). */
+    const val PLACE_RADIUS_M = 30.0
+    /** EV Remote: how many places besides Home can be saved (was 5). */
+    const val MAX_KNOWN = 12
+
     fun match(s: ChargeSession, cfg: PlacesConfig = _places.value): PlaceMatch {
         val lat = s.lat; val lon = s.lon
         if (lat != null && lon != null) {
-            cfg.home?.let { h -> if (h.lat != null && h.lon != null && distanceM(lat, lon, h.lat, h.lon) <= 50) return PlaceMatch("home", "Home", h.price) }
-            cfg.known.forEach { k -> if (k.lat != null && k.lon != null && distanceM(lat, lon, k.lat, k.lon) <= 75) return PlaceMatch("known", k.name.ifBlank { "Known charger" }, k.price) }
+            // EV Remote: a negative price means "no price set" (0 = free).
+            cfg.home?.let { h -> if (h.lat != null && h.lon != null && distanceM(lat, lon, h.lat, h.lon) <= PLACE_RADIUS_M) return PlaceMatch("home", "Home", h.price.takeIf { it >= 0 }) }
+            cfg.known.filter { it.lat != null && it.lon != null }.minByOrNull { distanceM(lat, lon, it.lat!!, it.lon!!) }
+                ?.takeIf { distanceM(lat, lon, it.lat!!, it.lon!!) <= PLACE_RADIUS_M }
+                ?.let { k -> return PlaceMatch("known", k.name.ifBlank { "Known charger" }, k.price.takeIf { it >= 0 }) }
         }
         val dc = s.mode == "Quick"
         val price = (if (dc) cfg.publicDcPrice else cfg.publicAcPrice).takeIf { it > 0 }
         val label = s.source ?: s.address ?: if (lat == null) "Unknown place" else "Away"
         return PlaceMatch(if (lat == null) "unknown" else "public", label, price)
+    }
+
+    /**
+     * EV Remote: saves the spot where [s] charged as a place (Home, or a named one), with an optional price per kWh
+     * (null = no price). The coordinates come from the session; they are never shown.
+     */
+    fun addPlaceFrom(s: ChargeSession, name: String, home: Boolean, price: Double?) {
+        val lat = s.lat ?: return; val lon = s.lon ?: return
+        val cfg = _places.value
+        val p = ChargePlace(if (home) "home" else "k" + System.currentTimeMillis(), if (home) "Home" else name.trim().ifBlank { "Charger" },
+            "", lat, lon, price ?: -1.0)
+        savePlaces(if (home) cfg.copy(home = p) else cfg.copy(known = (cfg.known + p).take(MAX_KNOWN)))
     }
 
     fun savePlaces(cfg: PlacesConfig) {
