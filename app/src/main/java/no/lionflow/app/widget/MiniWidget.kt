@@ -93,14 +93,9 @@ class MiniWidget : AppWidgetProvider() {
                 setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), s, e, f)
             }
 
-        /** "Updated: 12/02 14:46" from the car's own report time. */
-        private fun updatedAt(snap: org.json.JSONObject?, signedIn: Boolean): String {
-            if (!signedIn) return "Open EV Remote to sign in"
-            if (snap == null) return "Tap ↻ to load your car"
-            val t = snap.optLong("carTime", snap.optLong("fetched", 0L))
-            val fmt = java.text.SimpleDateFormat("MM/dd " + no.lionflow.app.ui.l10n.TimeFmt.pattern("HH:mm"), no.lionflow.app.ui.l10n.L10n.locale)
-            return tr("Updated:") + " " + fmt.format(java.util.Date(t))
-        }
+        /** "Updated 10 min ago" as in the app (or "Asleep · 3 h ago" when the car hasn't reported for a while). */
+        private fun updatedAt(snap: org.json.JSONObject?, signedIn: Boolean): String =
+            CarWidget.updatedLine(snap, signedIn, short = true)
 
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
