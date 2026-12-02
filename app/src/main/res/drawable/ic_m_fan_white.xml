@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- EV Remote: solid four-blade fan (small widget pre-heating) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:strokeColor="@android:color/white" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12 12c-2-3-1-7 2-8 1 3-1 5-2 8zM12 12c3-2 7-1 8 2-3 1-5-1-8-2zM12 12c2 3 1 7-2 8-1-3 1-5 2-8zM12 12c-3 2-7 1-8-2 3-1 5 1 8 2z"/>
+    <group android:pivotX="12" android:pivotY="12" android:rotation="0"><path android:fillColor="@android:color/white" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
+    <group android:pivotX="12" android:pivotY="12" android:rotation="90"><path android:fillColor="@android:color/white" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
+    <group android:pivotX="12" android:pivotY="12" android:rotation="180"><path android:fillColor="@android:color/white" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
+    <group android:pivotX="12" android:pivotY="12" android:rotation="270"><path android:fillColor="@android:color/white" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
+    <path android:fillColor="@android:color/white" android:pathData="M12 9.4a2.6 2.6 0 1 1 0 5.2a2.6 2.6 0 1 1 0-5.2z"/>
+    <path android:fillColor="@color/mini_green" android:pathData="M12 11a1 1 0 1 1 0 2a1 1 0 1 1 0-2z"/>
 </vector>

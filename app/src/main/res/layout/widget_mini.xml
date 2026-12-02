@@ -1,22 +1,101 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- EV Remote: small widget (3×1, light). Top: plugged in, charging, battery bar, %, range.
-     Bottom: when updated (tap to refresh), pre-heating on and off.
+<!-- EV Remote: small widget (light), laid out like a classic EV app widget:
+     name and refresh, big range, when updated, plug / bolt / battery bar / %, and a panel with pre-heating on and off.
      Only views that RemoteViews allows: LinearLayout, FrameLayout, TextView, ImageView, ProgressBar. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/m_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_mini_bg"
-    android:gravity="center_vertical"
     android:orientation="vertical"
-    android:paddingStart="14dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="10dp"
-    android:paddingBottom="8dp">
+    android:paddingStart="18dp"
+    android:paddingTop="14dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="12dp">
 
+    <!-- Name + refresh button -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="top"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/m_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:text="EV Remote"
+                android:textColor="@color/mini_muted"
+                android:textSize="13sp" />
+
+            <!-- Range: bold number, smaller grey unit -->
+            <TextView
+                android:id="@+id/m_km"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:fontFamily="sans-serif"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="—"
+                android:textColor="@color/mini_text"
+                android:textSize="34sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/m_updated"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/mini_muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/m_refresh"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/widget_mini_round"
+            android:contentDescription="Refresh car data">
+
+            <ImageView
+                android:id="@+id/m_refresh_icon"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_m_refresh" />
+
+            <ProgressBar
+                android:id="@+id/m_spinner"
+                style="?android:attr/progressBarStyleSmall"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:indeterminate="true"
+                android:indeterminateTint="@color/mini_text"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- Plug, bolt, battery bar, % -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -28,8 +107,8 @@
 
         <ImageView
             android:id="@+id/m_bolt"
-            android:layout_width="14dp"
-            android:layout_height="14dp"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
             android:layout_marginStart="4dp"
             android:src="@drawable/ic_m_bolt_grey" />
 
@@ -37,7 +116,7 @@
             android:id="@+id/m_bar"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="0dp"
-            android:layout_height="6dp"
+            android:layout_height="8dp"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:indeterminate="false"
@@ -49,104 +128,64 @@
             android:id="@+id/m_pct"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="8dp"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:text="—"
             android:textColor="@color/mini_muted"
-            android:textSize="12sp" />
-
-        <TextView
-            android:id="@+id/m_km"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:fontFamily="sans-serif"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:text="—"
-            android:textColor="@color/mini_text"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:textSize="13sp" />
     </LinearLayout>
 
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:minHeight="8dp" />
+
+    <!-- Pre-heating panel: on | off -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_height="52dp"
+        android:background="@drawable/widget_mini_panel"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:padding="4dp">
 
-        <!-- When updated; tap to refresh -->
-        <LinearLayout
-            android:id="@+id/m_refresh"
-            android:layout_width="0dp"
-            android:layout_height="30dp"
-            android:layout_weight="1"
-            android:contentDescription="Refresh car data"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:id="@+id/m_refresh_icon"
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_m_refresh" />
-
-            <ProgressBar
-                android:id="@+id/m_spinner"
-                style="?android:attr/progressBarStyleSmall"
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:indeterminate="true"
-                android:indeterminateTint="@color/mini_muted"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/m_updated"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="5dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text=""
-                android:textColor="@color/mini_muted"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <!-- Pre-heating on: grey, green while running -->
         <FrameLayout
             android:id="@+id/m_heat_on"
-            android:layout_width="52dp"
-            android:layout_height="30dp"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/widget_mini_btn"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
             android:contentDescription="Start pre-heating">
 
             <ImageView
                 android:id="@+id/m_heat_on_icon"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_m_fan_dark" />
         </FrameLayout>
 
-        <!-- Pre-heating off: grey, red while the request is sent -->
+        <FrameLayout
+            android:id="@+id/m_divider"
+            android:layout_width="1dp"
+            android:layout_height="22dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:background="@color/mini_divider" />
+
         <FrameLayout
             android:id="@+id/m_heat_off"
-            android:layout_width="52dp"
-            android:layout_height="30dp"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/widget_mini_btn"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
             android:contentDescription="Stop pre-heating">
 
             <ImageView
                 android:id="@+id/m_heat_off_icon"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_m_fan_off_dark" />

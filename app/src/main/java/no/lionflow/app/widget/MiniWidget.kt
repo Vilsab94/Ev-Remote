@@ -84,6 +84,24 @@ class MiniWidget : AppWidgetProvider() {
             android.widget.Toast.makeText(ctx, tr(text), android.widget.Toast.LENGTH_LONG).show()
         }
 
+        /** "177" bold and dark with a smaller grey " km" after it. */
+        private fun unitText(number: String, unit: String, grey: Int): CharSequence =
+            android.text.SpannableString(number + unit).apply {
+                val s = number.length; val e = s + unit.length; val f = android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                setSpan(android.text.style.RelativeSizeSpan(0.47f), s, e, f)
+                setSpan(android.text.style.ForegroundColorSpan(grey), s, e, f)
+                setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), s, e, f)
+            }
+
+        /** "Updated: 12/02 14:46" from the car's own report time. */
+        private fun updatedAt(snap: org.json.JSONObject?, signedIn: Boolean): String {
+            if (!signedIn) return "Open EV Remote to sign in"
+            if (snap == null) return "Tap ↻ to load your car"
+            val t = snap.optLong("carTime", snap.optLong("fetched", 0L))
+            val fmt = java.text.SimpleDateFormat("MM/dd " + no.lionflow.app.ui.l10n.TimeFmt.pattern("HH:mm"), no.lionflow.app.ui.l10n.L10n.locale)
+            return tr("Updated:") + " " + fmt.format(java.util.Date(t))
+        }
+
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, MiniWidget::class.java))
@@ -103,6 +121,7 @@ class MiniWidget : AppWidgetProvider() {
             val signedIn = app.api.isSignedIn
             val v = RemoteViews(ctx.packageName, R.layout.widget_mini)
 
+            v.setTextViewText(R.id.m_name, tr(s.carName))
             v.setViewVisibility(R.id.m_refresh_icon, if (refreshing) View.GONE else View.VISIBLE)
             v.setViewVisibility(R.id.m_spinner, if (refreshing) View.VISIBLE else View.GONE)
 
@@ -120,7 +139,8 @@ class MiniWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.m_pct, if (battery >= 0) "${battery.toInt()}%" else "—")
                 v.setProgressBar(R.id.m_bar, 100, battery.coerceIn(0.0, 100.0).toInt(), false)
                 val mi = s.distanceUnit == "mi"
-                v.setTextViewText(R.id.m_km, if (range >= 0) "${Math.round(if (mi) range * 0.621371 else range)} ${tr(if (mi) "mi" else "km")}" else "—")
+                // Bold number, smaller grey unit, as in the classic EV app widgets.
+                v.setTextViewText(R.id.m_km, if (range >= 0) unitText("${Math.round(if (mi) range * 0.621371 else range)}", " " + tr(if (mi) "mi" else "km"), ctx.getColor(R.color.mini_muted)) else "—")
             }
             v.setImageViewResource(R.id.m_plug, if (plugged) R.drawable.ic_m_plug_green else R.drawable.ic_m_plug_grey)
             v.setImageViewResource(R.id.m_bolt, if (charging) R.drawable.ic_m_bolt_green else R.drawable.ic_m_bolt_grey)
@@ -131,12 +151,12 @@ class MiniWidget : AppWidgetProvider() {
             val sending = sending(ctx)
             val onLit = sending == "on" || (precond && sending != "off")
             val offLit = sending == "off"
-            v.setInt(R.id.m_heat_on, "setBackgroundResource", if (onLit) R.drawable.widget_mini_btn_green else R.drawable.widget_mini_btn)
+            v.setInt(R.id.m_heat_on, "setBackgroundResource", if (onLit) R.drawable.widget_mini_btn_green else 0)
             v.setImageViewResource(R.id.m_heat_on_icon, if (onLit) R.drawable.ic_m_fan_white else R.drawable.ic_m_fan_dark)
-            v.setInt(R.id.m_heat_off, "setBackgroundResource", if (offLit) R.drawable.widget_mini_btn_red else R.drawable.widget_mini_btn)
+            v.setInt(R.id.m_heat_off, "setBackgroundResource", if (offLit) R.drawable.widget_mini_btn_red else 0)
             v.setImageViewResource(R.id.m_heat_off_icon, if (offLit) R.drawable.ic_m_fan_off_white else R.drawable.ic_m_fan_off_dark)
 
-            val line = WidgetData.status(ctx) ?: CarWidget.updatedLine(snap, signedIn, short = true)
+            val line = WidgetData.status(ctx) ?: updatedAt(snap, signedIn)
             v.setTextViewText(R.id.m_updated, tr(when (sending) {
                 "on" -> "Starting pre-heating…"
                 "off" -> "Stopping pre-heating…"
