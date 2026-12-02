@@ -19,6 +19,21 @@
     <color name="mini_track">#D9DCE0</color>
     <color name="mini_green">#34C759</color>
     <color name="mini_green_light">#BFEFCB</color>
+    <!-- EV Remote: see-through looks of the small widget (Settings → Widgets) -->
+    <color name="mini_bg_glass">#C7ECEEF1</color>
+    <color name="mini_btn_glass">#B3FFFFFF</color>
+    <color name="mini_muted_glass">#5F646B</color>
+    <color name="mini_divider_glass">#26000000</color>
+    <color name="mini_d_bg">#8C14161A</color>
+    <color name="mini_d_bg2">#5914161A</color>
+    <color name="mini_d_btn">#1FFFFFFF</color>
+    <color name="mini_d_btn2">#29FFFFFF</color>
+    <color name="mini_d_text">#FFFFFF</color>
+    <color name="mini_d_muted">#CDD1D6</color>
+    <color name="mini_d_track">#38FFFFFF</color>
+    <color name="mini_d_divider">#40FFFFFF</color>
+    <color name="mini_d_green_light">#6634C759</color>
+    <color name="mini_fan_light">#F2F3F5</color>
     <color name="mini_orange">#F59E0B</color>
     <color name="mini_orange_text">#E8890C</color>
     <color name="mini_red">#E5484D</color>

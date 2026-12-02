@@ -164,6 +164,15 @@ fun SettingsScreen(vm: AppViewModel, ui: UiState, s: AppSettings) {
         }
         editHome?.let { target -> HomeEditor(vm, ui, s, target) { editHome = null } }
 
+        // EV Remote: the small widget's look.
+        SectionTitle("Widgets")
+        GroupCard {
+            DropdownRow("Small widget look", "Solid, or see-through so the wallpaper shows behind it",
+                listOf(0 to "Light", 1 to "Light, see-through", 2 to "Dark, see-through", 3 to "Dark, more see-through"), s.miniStyle) { v ->
+                set { it.copy(miniStyle = v) }; no.lionflow.app.widget.MiniWidget.updateAll(ctx)
+            }
+        }
+
         SectionTitle("Units")
         GroupCard {
             SegRow("Distance", listOf("km" to "km", "mi" to "miles"), s.distanceUnit) { v -> set { it.copy(distanceUnit = v) } }

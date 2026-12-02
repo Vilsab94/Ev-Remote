@@ -133,7 +133,18 @@ class MiniWidget : AppWidgetProvider() {
             val snap = WidgetData.load(ctx)
             val refreshing = WidgetData.isRefreshing(ctx)
             val signedIn = app.api.isSignedIn
-            val v = RemoteViews(ctx.packageName, R.layout.widget_mini)
+            // Look (Settings → Widgets): 0 light, 1 light see-through, 2 dark see-through, 3 dark, more see-through.
+            val look = s.miniStyle.coerceIn(0, 3)
+            val dark = look >= 2
+            val v = RemoteViews(ctx.packageName, if (dark) R.layout.widget_mini_dark else R.layout.widget_mini)
+            val muted = ctx.getColor(when { dark -> R.color.mini_d_muted; look == 1 -> R.color.mini_muted_glass; else -> R.color.mini_muted })
+            if (look > 0) {
+                v.setInt(R.id.m_root, "setBackgroundResource", when (look) { 1 -> R.drawable.widget_mini_bg_glass; 2 -> R.drawable.widget_mini_bg_dark; else -> R.drawable.widget_mini_bg_dark2 })
+                v.setInt(R.id.m_panel, "setBackgroundResource", when (look) { 1 -> R.drawable.widget_mini_panel_glass; 2 -> R.drawable.widget_mini_panel_dark; else -> R.drawable.widget_mini_panel_dark2 })
+                v.setInt(R.id.m_refresh, "setBackgroundResource", when (look) { 1 -> R.drawable.widget_mini_round_glass; 2 -> R.drawable.widget_mini_round_dark; else -> R.drawable.widget_mini_round_dark2 })
+                if (look == 1) v.setInt(R.id.m_divider, "setBackgroundColor", ctx.getColor(R.color.mini_divider_glass))
+                v.setTextColor(R.id.m_name, muted)
+            }
 
             v.setTextViewText(R.id.m_name, tr(s.carName))
             v.setViewVisibility(R.id.m_refresh_icon, if (refreshing) View.GONE else View.VISIBLE)
@@ -159,7 +170,7 @@ class MiniWidget : AppWidgetProvider() {
                     val n = length - 1; val f = android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                     if (charging) setSpan(android.text.style.ForegroundColorSpan(ctx.getColor(R.color.mini_green)), 0, n, f)
                     setSpan(android.text.style.RelativeSizeSpan(0.67f), n, length, f)
-                    setSpan(android.text.style.ForegroundColorSpan(ctx.getColor(R.color.mini_muted)), n, length, f)
+                    setSpan(android.text.style.ForegroundColorSpan(muted), n, length, f)
                 } else "—")
                 // Bar colour: green, orange below 20 %, red below 10 %.
                 val bar = when { battery in 0.0..9.99 -> R.id.m_bar_red; battery in 0.0..19.99 -> R.id.m_bar_orange; else -> R.id.m_bar }
@@ -170,7 +181,7 @@ class MiniWidget : AppWidgetProvider() {
                 v.setInt(bar, "setSecondaryProgress", limit)
                 val mi = s.distanceUnit == "mi"
                 // Bold number, smaller grey unit, as in the classic EV app widgets.
-                v.setTextViewText(R.id.m_km, if (range >= 0) unitText("${Math.round(if (mi) range * 0.621371 else range)}", " " + tr(if (mi) "mi" else "km"), ctx.getColor(R.color.mini_muted)) else "—")
+                v.setTextViewText(R.id.m_km, if (range >= 0) unitText("${Math.round(if (mi) range * 0.621371 else range)}", " " + tr(if (mi) "mi" else "km"), muted) else "—")
             }
             v.setImageViewResource(R.id.m_plug, if (plugged) R.drawable.ic_m_plug_green else R.drawable.ic_m_plug_grey)
             // Bolt: green charging, blue plugged in and waiting for the delayed start, grey otherwise.
@@ -182,8 +193,8 @@ class MiniWidget : AppWidgetProvider() {
             val sending = sending(ctx)
             val onLit = sending == "on" || (precond && sending != "off")
             val offLit = sending == "off"
-            v.setImageViewResource(R.id.m_heat_on_icon, if (onLit) R.drawable.ic_m_fan_green else R.drawable.ic_m_fan_dark)
-            v.setImageViewResource(R.id.m_heat_off_icon, if (offLit) R.drawable.ic_m_fan_off_red else R.drawable.ic_m_fan_off_dark)
+            v.setImageViewResource(R.id.m_heat_on_icon, if (onLit) R.drawable.ic_m_fan_green else if (dark) R.drawable.ic_m_fan_light else R.drawable.ic_m_fan_dark)
+            v.setImageViewResource(R.id.m_heat_off_icon, if (offLit) R.drawable.ic_m_fan_off_red else if (dark) R.drawable.ic_m_fan_off_light else R.drawable.ic_m_fan_off_dark)
 
             val status = WidgetData.status(ctx)
             val end = if (status == null && snap != null && signedIn) chargeEnd(ctx, snap) else null
@@ -195,7 +206,7 @@ class MiniWidget : AppWidgetProvider() {
             })
             // Old data (no report for over 3 h): orange, so it's clear a refresh is worth it.
             val old = sending == null && status == null && end == null && signedIn && stale(snap)
-            v.setTextColor(R.id.m_updated, ctx.getColor(if (old) R.color.mini_orange_text else R.color.mini_muted))
+            v.setTextColor(R.id.m_updated, if (old) ctx.getColor(R.color.mini_orange_text) else muted)
 
             v.setOnClickPendingIntent(R.id.m_root, PendingIntent.getActivity(
                 ctx, 11, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

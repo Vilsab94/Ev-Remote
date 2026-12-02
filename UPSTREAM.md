@@ -193,4 +193,8 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   as RemoteViews can't swap the drawable); while charging the line under the range says "To 80% by 21:15" / "Full by …"
   (carTime + remaining); no car report for over 3 h turns that line orange; the spare height is split above and below
   the battery block.
+  Looks (Settings → Widgets → "Small widget look", AppSettings.miniStyle): 0 light, 1 light see-through, 2 dark
+  see-through, 3 dark more see-through. Dark ones use layout widget_mini_dark.xml (a copy of widget_mini.xml with light
+  text/icons and dark bar tracks, keep both in step); card, panel and refresh backgrounds are set from code
+  (widget_mini_bg_* / _panel_* / _round_*). Fan icons have no painted-in gaps (clip-paths), so they work on see-through buttons.
 - When merging upstream: keep our README.md, UPSTREAM.md, PLAN.md and .github/workflows/build.yml.

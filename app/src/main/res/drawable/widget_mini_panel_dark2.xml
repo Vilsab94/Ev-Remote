@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- EV Remote: small widget, dark, more see-through button panel -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/mini_d_btn2"/>
+    <corners android:radius="18dp"/>
+</shape>

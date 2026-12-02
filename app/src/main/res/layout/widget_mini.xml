@@ -178,6 +178,7 @@
 
     <!-- Pre-heating panel: on | off -->
     <LinearLayout
+        android:id="@+id/m_panel"
         android:layout_width="match_parent"
         android:layout_height="46dp"
         android:background="@drawable/widget_mini_panel"

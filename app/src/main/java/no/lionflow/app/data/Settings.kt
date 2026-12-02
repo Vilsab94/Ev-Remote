@@ -73,6 +73,7 @@ data class AppSettings(
     val bannerDriving: Boolean = true,
     val bannerPrivacy: Boolean = true,
     val bannerFog: Boolean = true,
+    val miniStyle: Int = 0,              // EV Remote: small widget look: 0 solid light, 1 light see-through, 2 dark see-through, 3 darker see-through
     val fuelPrice: Double = 0.0,        // price per litre, in the currency used for charging costs; 0 = not set
     val tankLiters: Double = 0.0,       // tank size for fill-up litres; 0 = worked out from the fuel gauge
 )
@@ -139,6 +140,7 @@ class SettingsStore internal constructor(private val p: SharedPreferences) {
         bannerDriving = p.getBoolean("bannerDriving", true),
         bannerPrivacy = p.getBoolean("bannerPrivacy", true),
         bannerFog = p.getBoolean("bannerFog", true),
+        miniStyle = p.getInt("miniStyle", 0),
         fuelPrice = p.getFloat("fuelPrice", 0f).toDouble(),
         tankLiters = p.getFloat("tankLiters", 0f).toDouble(),
     )
@@ -206,6 +208,7 @@ class SettingsStore internal constructor(private val p: SharedPreferences) {
             .putBoolean("bannerDriving", s.bannerDriving)
             .putBoolean("bannerPrivacy", s.bannerPrivacy)
             .putBoolean("bannerFog", s.bannerFog)
+            .putInt("miniStyle", s.miniStyle)
             .putFloat("fuelPrice", s.fuelPrice.toFloat())
             .putFloat("tankLiters", s.tankLiters.toFloat())
             .apply()

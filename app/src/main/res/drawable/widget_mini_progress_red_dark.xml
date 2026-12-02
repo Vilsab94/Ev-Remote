@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- EV Remote: dark see-through looks -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape><solid android:color="@color/mini_d_track"/><corners android:radius="5dp"/></shape>
+    </item>
+    <!-- EV Remote: battery below 10 %. Up to the charge limit (light green), drawn under the battery level -->
+    <item android:id="@android:id/secondaryProgress">
+        <clip><shape><solid android:color="@color/mini_d_green_light"/><corners android:radius="5dp"/></shape></clip>
+    </item>
+    <item android:id="@android:id/progress">
+        <clip><shape><solid android:color="@color/mini_red"/><corners android:radius="5dp"/></shape></clip>
+    </item>
+</layer-list>
