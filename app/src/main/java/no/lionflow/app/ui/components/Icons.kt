@@ -86,6 +86,7 @@ object LfIcons {
     val Fan = stroke("fan", "M12 12c-2-3-1-7 2-8 1 3-1 5-2 8zM12 12c3-2 7-1 8 2-3 1-5-1-8-2zM12 12c2 3 1 7-2 8-1-3 1-5 2-8zM12 12c-3 2-7 1-8-2 3-1 5 1 8 2z")
     val Plug = stroke("plug", "M9 2v6M15 2v6", "M6 8h12v3a6 6 0 0 1-12 0z", "M12 17v5")
     val Image = stroke("image", "M3 5h18v14H3z", circle(9f, 10f, 1.6f), "M21 16l-5-5-8 8")
+    val Chart = stroke("chart", "M4 20h16", "M7 16v-4M12 16V7M17 16v-7")   // EV Remote: charging charts
 }
 
 @Composable

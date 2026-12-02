@@ -175,4 +175,8 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   Session sheet: "Add place" (name or "This is my home", optional price; coordinates never shown) via
   `ChargeLog.addPlaceFrom`. The session in progress opens the same sheet. New "By place" card (30 days / this year /
   all): kWh, sessions and cost per saved place, others as "Other places"; tapping one filters the session list.
+- Charging charts (ChargeLogSection): "By place" uses the same periods as "Charging costs" (this/last week, this/last
+  month, this/last year) plus all. A chart button on both cards opens `ChargeChartSheet`: bars per week (8/16) or month
+  (6/12/24), kWh or cost, total or stacked by place (colours fixed by all-time kWh), tap a bar for that period per place,
+  tap a place to show only it. Drawn with plain Compose boxes, no chart library. Icon `LfIcons.Chart`.
 - When merging upstream: keep our README.md, UPSTREAM.md, PLAN.md and .github/workflows/build.yml.

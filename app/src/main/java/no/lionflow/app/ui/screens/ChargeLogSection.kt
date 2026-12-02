@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -61,6 +63,7 @@ import java.util.Locale
 private fun f1(v: Double) = String.format(Locale.US, if (v < 10) "%.1f" else "%.0f", v)
 private fun kwh(v: Double) = String.format(Locale.US, if (v < 100) "%.1f kWh" else "%.0f kWh", v)
 private fun money(v: Double, cur: String) = String.format(Locale.US, if (v < 10) "%.1f" else "%.0f", v) + " " + cur
+private fun nSessions(n: Int) = if (n == 1) "1 session" else "$n sessions"
 private fun dur(h: Double): String { val m = (h * 60).toInt(); return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" }
 
 /** Charging log + home/away totals + cost estimates, shown at the bottom of the Charging tab. */
@@ -90,7 +93,7 @@ fun ChargeLogSection(ui: UiState, s: AppSettings) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(kwh(total), style = Type.display.copy(fontWeight = FontWeight.SemiBold), color = c.text)
             Spacer(Modifier.weight(1f))
-            Text("${recent.size} sessions", style = Type.small, color = c.muted)
+            Text(nSessions(recent.size), style = Type.small, color = c.muted)
         }
         ProgressBar(if (total > 0) (home / total).toFloat() else 0f, c.meter)
         Row {
@@ -171,24 +174,22 @@ private fun placeKey(m: no.lionflow.app.model.PlaceMatch) = if (m.kind == "home"
 private fun PlacesCard(sessions: List<ChargeSession>, cfg: PlacesConfig, selected: String?, onPick: (String) -> Unit) {
     val c = LocalLf.current
     if (sessions.isEmpty()) return
-    var period by remember { mutableStateOf(0) }   // 0 = 30 days, 1 = this year, 2 = all
-    val from = when (period) {
-        0 -> System.currentTimeMillis() - 30 * 86_400_000L
-        1 -> java.util.Calendar.getInstance().apply { set(java.util.Calendar.DAY_OF_YEAR, 1); set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0) }.timeInMillis
-        else -> 0L
-    }
-    val groups = sessions.filter { it.start >= from }.map { it to ChargeLog.match(it, cfg) }.groupBy { placeKey(it.second) }
+    // The same periods as "Charging costs", plus all time. Starts on this month.
+    val periods = calendarPeriods(sessions) + Triple("All", 0L, Long.MAX_VALUE)
+    var period by remember { mutableStateOf("This month") }
+    var chart by remember { mutableStateOf(false) }
+    val (_, from, to) = periods.firstOrNull { it.first == period } ?: periods[2]
+    val matched = remember(sessions, cfg) { sessions.map { it to ChargeLog.match(it, cfg) } }
+    val colors = placeColors(matched)
+    val groups = matched.filter { it.first.start in from until to }.groupBy { placeKey(it.second) }
         .map { (k, v) -> Triple(k, v, v.sumOf { it.first.kwh }) }.sortedByDescending { it.third }
     LfCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("By place", style = Type.label, color = c.text, modifier = Modifier.weight(1f))
-            listOf("30 days", "This year", "All").forEachIndexed { i, l ->
-                val sel = period == i
-                Box(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp)).background(if (sel) c.accent else c.raised).clickable { period = i }
-                    .padding(horizontal = 10.dp, vertical = 5.dp)) {
-                    Text(l, style = Type.tiny.copy(fontWeight = FontWeight.SemiBold), color = if (sel) c.onAccent else c.text2)
-                }
-            }
+            ChartButton { chart = true }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            periods.forEach { (l, _, _) -> PickChip(l, period == l) { period = l } }
         }
         if (groups.isEmpty()) Text("No sessions in this period.", style = Type.small, color = c.muted)
         groups.forEachIndexed { i, (key, list, sum) ->
@@ -196,16 +197,18 @@ private fun PlacesCard(sessions: List<ChargeSession>, cfg: PlacesConfig, selecte
             val priced = list.filter { it.second.price != null }
             val cost = priced.sumOf { it.first.kwh * (it.second.price ?: 0.0) }
             Row(Modifier.fillMaxWidth().clickable { onPick(key) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.padding(end = 10.dp).size(10.dp).clip(CircleShape).background(colors[key] ?: c.muted))
                 Column(Modifier.weight(1f)) {
                     Text(key, style = Type.body.copy(fontWeight = if (key == selected) FontWeight.SemiBold else FontWeight.Normal),
                         color = if (key == selected) c.accentInk else c.text)
-                    Text("${list.size} sessions" + if (priced.isNotEmpty()) " · ≈ ${money(cost, cfg.currency)}" else "", style = Type.tiny, color = c.muted)
+                    Text(nSessions(list.size) + if (priced.isNotEmpty()) " · ≈ ${money(cost, cfg.currency)}" else "", style = Type.tiny, color = c.muted)
                 }
                 Text(kwh(sum), style = Type.stat.copy(fontSize = 18.sp), color = c.text)
             }
         }
         Text("Tap a place to see only its sessions.", style = Type.tiny, color = c.muted)
     }
+    if (chart) ChargeChartSheet(sessions, cfg, cost = false, byPlace = true, weekly = period.endsWith("week")) { chart = false }
 }
 
 /** EV Remote: name the spot where a session charged; its position is kept, never shown. */
@@ -584,26 +587,13 @@ private fun fieldColors() = LocalLf.current.let { c ->
 private fun CostCard(sessions: List<ChargeSession>, cfg: PlacesConfig) {
     val c = LocalLf.current
     if (sessions.isEmpty()) return
-    fun start(field: Int, back: Int): Long = java.util.Calendar.getInstance().apply {
-        firstDayOfWeek = java.util.Calendar.MONDAY
-        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-        when (field) {
-            java.util.Calendar.WEEK_OF_YEAR -> set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY)
-            java.util.Calendar.MONTH -> set(java.util.Calendar.DAY_OF_MONTH, 1)
-            java.util.Calendar.YEAR -> set(java.util.Calendar.DAY_OF_YEAR, 1)
-        }
-        add(field, -back)
-    }.timeInMillis
-    val W = java.util.Calendar.WEEK_OF_YEAR; val M = java.util.Calendar.MONTH; val Y = java.util.Calendar.YEAR
-    val far = Long.MAX_VALUE
-    val periods = mutableListOf(
-        Triple("This week", start(W, 0), far), Triple("Last week", start(W, 1), start(W, 0)),
-        Triple("This month", start(M, 0), far), Triple("Last month", start(M, 1), start(M, 0)),
-        Triple("This year", start(Y, 0), far),
-    )
-    if (sessions.any { it.start in start(Y, 1) until start(Y, 0) }) periods += Triple("Last year", start(Y, 1), start(Y, 0))
+    var chart by remember { mutableStateOf(false) }
+    val periods = calendarPeriods(sessions)
     LfCard {
-        Text("Charging costs", style = Type.label, color = c.text)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Charging costs", style = Type.label, color = c.text, modifier = Modifier.weight(1f))
+            ChartButton { chart = true }
+        }
         periods.forEachIndexed { i, (label, from, to) ->
             if (i > 0) Divider()
             val inP = sessions.filter { it.start in from until to }
@@ -616,8 +606,237 @@ private fun CostCard(sessions: List<ChargeSession>, cfg: PlacesConfig) {
                     Text(label, style = Type.body, color = c.text)
                     Text(kwh(kwhSum) + if (unpriced > 0) " · $unpriced without price" else "", style = Type.tiny, color = c.muted)
                 }
-                Text(if (inP.isEmpty()) "—" else money(cost, cfg.currency), style = Type.stat.copy(fontSize = 18.sp), color = c.text)
+                Text(if (inP.isEmpty() || unpriced == inP.size) "—" else money(cost, cfg.currency), style = Type.stat.copy(fontSize = 18.sp), color = c.text)
             }
         }
     }
+    if (chart) ChargeChartSheet(sessions, cfg, cost = true, byPlace = false, weekly = false) { chart = false }
 }
+
+// ---------------------------------------------------------------------------------------------
+// EV Remote: shared periods and the charts sheet.
+
+/** Start of a calendar week (Monday), month or year, [back] of them ago (negative = ahead). */
+private fun periodStart(field: Int, back: Int): Long = java.util.Calendar.getInstance().apply {
+    firstDayOfWeek = java.util.Calendar.MONDAY
+    set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    when (field) {
+        java.util.Calendar.WEEK_OF_YEAR -> set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY)
+        java.util.Calendar.MONTH -> set(java.util.Calendar.DAY_OF_MONTH, 1)
+        java.util.Calendar.YEAR -> set(java.util.Calendar.DAY_OF_YEAR, 1)
+    }
+    add(field, -back)
+}.timeInMillis
+
+/** This week, last week, this month, last month, this year (and last year when it has sessions). */
+private fun calendarPeriods(sessions: List<ChargeSession>): List<Triple<String, Long, Long>> {
+    val W = java.util.Calendar.WEEK_OF_YEAR; val M = java.util.Calendar.MONTH; val Y = java.util.Calendar.YEAR
+    val far = Long.MAX_VALUE
+    val list = mutableListOf(
+        Triple("This week", periodStart(W, 0), far), Triple("Last week", periodStart(W, 1), periodStart(W, 0)),
+        Triple("This month", periodStart(M, 0), far), Triple("Last month", periodStart(M, 1), periodStart(M, 0)),
+        Triple("This year", periodStart(Y, 0), far),
+    )
+    if (sessions.any { it.start in periodStart(Y, 1) until periodStart(Y, 0) }) list += Triple("Last year", periodStart(Y, 1), periodStart(Y, 0))
+    return list
+}
+
+@Composable
+private fun ChartButton(onClick: () -> Unit) {
+    val c = LocalLf.current
+    Box(Modifier.size(34.dp).clip(CircleShape).background(c.raised).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        LfIcon(LfIcons.Chart, c.text2, 18.dp)
+    }
+}
+
+@Composable
+private fun PickChip(label: String, sel: Boolean, dot: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
+    val c = LocalLf.current
+    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(if (sel) c.accent else c.raised).clickable(onClick = onClick)
+        .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        dot?.let { Box(Modifier.padding(end = 6.dp).size(8.dp).clip(CircleShape).background(it)) }
+        Text(label, style = Type.tiny.copy(fontWeight = FontWeight.SemiBold), color = if (sel) c.onAccent else c.text2, maxLines = 1)
+    }
+}
+
+/** Bar colour per place: home yellow, other saved places from a fixed set, the rest grey. */
+@Composable
+private fun placeColors(all: List<Pair<ChargeSession, no.lionflow.app.model.PlaceMatch>>): Map<String, androidx.compose.ui.graphics.Color> {
+    // Ranked by all-time kWh, so a place keeps its colour whatever the period.
+    val keys = all.groupBy { placeKey(it.second) }.map { (k, v) -> k to v.sumOf { it.first.kwh } }.sortedByDescending { it.second }.map { it.first }
+    val c = LocalLf.current
+    val set = listOf(0xFF4C8DF6, 0xFF3FB68B, 0xFFA57CF0, 0xFFF08A4B, 0xFF2EB8C4, 0xFFE0609A, 0xFF8FA83A, 0xFFB88A5A)
+        .map { androidx.compose.ui.graphics.Color(it) }
+    var i = 0
+    return keys.associateWith { k -> when (k) { "Home" -> c.accent; "Other places" -> c.muted; else -> set[i++ % set.size] } }
+}
+
+/**
+ * Charging per week or month as bars: total, or stacked by place; kWh or cost.
+ * Tap a bar to see that week or month per place; tap a place to show only it.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ChargeChartSheet(sessions: List<ChargeSession>, cfg: PlacesConfig, cost: Boolean, byPlace: Boolean, weekly: Boolean, onClose: () -> Unit) {
+    val c = LocalLf.current
+    val spans = listOf("8 weeks" to 8, "16 weeks" to 16, "6 months" to 6, "12 months" to 12, "24 months" to 24)
+    var span by remember { mutableStateOf(if (weekly) 0 else 2) }
+    var showCost by remember { mutableStateOf(cost) }
+    var split by remember { mutableStateOf(byPlace) }
+    var only by remember { mutableStateOf<String?>(null) }
+    val isWeek = span < 2
+    val n = spans[span].second
+    val field = if (isWeek) java.util.Calendar.WEEK_OF_YEAR else java.util.Calendar.MONTH
+    var picked by remember(span) { mutableStateOf(n - 1) }
+
+    val matched = remember(sessions, cfg) { sessions.map { it to ChargeLog.match(it, cfg) } }
+    // Oldest first; the last bar is the current week or month.
+    val buckets = (n - 1 downTo 0).map { back ->
+        val from = periodStart(field, back)
+        val to = if (back == 0) Long.MAX_VALUE else periodStart(field, back - 1)
+        from to matched.filter { it.first.start in from until to }
+    }
+    fun value(m: Pair<ChargeSession, no.lionflow.app.model.PlaceMatch>) = if (showCost) m.first.kwh * (m.second.price ?: 0.0) else m.first.kwh
+    val keys = buckets.flatMap { it.second }.groupBy { placeKey(it.second) }
+        .map { (k, v) -> k to v.sumOf { value(it) } }.sortedByDescending { it.second }.map { it.first }
+    val colors = placeColors(matched)
+    val shownKeys = only?.let { listOf(it) } ?: keys
+    // Per bar: list of (place, value), in the stacking order.
+    val bars = buckets.map { (_, list) ->
+        val byKey = list.groupBy { placeKey(it.second) }.mapValues { e -> e.value.sumOf { value(it) } }
+        if (split || only != null) shownKeys.map { it to (byKey[it] ?: 0.0) } else listOf("" to byKey.values.sum())
+    }
+    val top = niceMax(bars.maxOfOrNull { b -> b.sumOf { it.second } } ?: 0.0)
+    val labelFmt = SimpleDateFormat(if (isWeek) "d MMM" else "MMM", no.lionflow.app.ui.l10n.L10n.locale)
+
+    val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onClose, sheetState = sheet, containerColor = c.bg,
+        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(width = 40.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(c.line2)) },
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Charging charts", style = Type.display.copy(fontSize = 24.sp), color = c.text, modifier = Modifier.weight(1f))
+                Box(Modifier.size(36.dp).clip(CircleShape).background(c.raised).clickable(onClick = onClose), contentAlignment = Alignment.Center) { LfIcon(LfIcons.Close, c.text2, 18.dp) }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                spans.forEachIndexed { i, (l, _) -> PickChip(l, span == i) { span = i } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PickChip("kWh", !showCost) { showCost = false }
+                PickChip("Cost", showCost) { showCost = true }
+                Spacer(Modifier.width(10.dp))
+                PickChip("Total", !split) { split = false }
+                PickChip("By place", split) { split = true }
+            }
+
+            // ---- bars ----
+            val chartH = 180.dp
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.card).border(1.dp, c.line, RoundedCornerShape(22.dp)).padding(14.dp)) {
+                Text(if (showCost) cfg.currency else "kWh", style = Type.tiny, color = c.muted, modifier = Modifier.padding(bottom = 4.dp))
+                Row {
+                    Column(Modifier.width(34.dp).height(chartH), verticalArrangement = Arrangement.SpaceBetween) {
+                        Text(axis(top), style = Type.tiny, color = c.muted)
+                        Text(axis(top / 2), style = Type.tiny, color = c.muted)
+                        Text("0", style = Type.tiny, color = c.muted)
+                    }
+                    Box(Modifier.weight(1f).height(chartH)) {
+                        Column(Modifier.matchParentSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                            repeat(3) { Box(Modifier.fillMaxWidth().height(1.dp).background(c.line)) }
+                        }
+                        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.spacedBy(if (n > 12) 3.dp else 6.dp), verticalAlignment = Alignment.Bottom) {
+                            bars.forEachIndexed { i, segs ->
+                                Column(Modifier.weight(1f).height(chartH).clip(RoundedCornerShape(6.dp))
+                                    .background(if (i == picked) c.raised else androidx.compose.ui.graphics.Color.Transparent)
+                                    .clickable { picked = i }, verticalArrangement = Arrangement.Bottom) {
+                                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))) {
+                                        segs.asReversed().forEach { (k, v) ->
+                                            if (v > 0 && top > 0) Box(Modifier.fillMaxWidth().height(chartH * (v / top).toFloat())
+                                                .background(if (k.isEmpty()) c.accent else colors[k] ?: c.muted))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // x labels: at most ~6, always the picked one
+                val step = maxOf(1, (n + 5) / 6)
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Spacer(Modifier.width(34.dp))
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (n > 12) 3.dp else 6.dp)) {
+                        buckets.forEachIndexed { i, (from, _) ->
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                if ((n - 1 - i) % step == 0)
+                                    Text(labelFmt.format(Date(from)), style = Type.tiny.copy(fontWeight = if (i == picked) FontWeight.SemiBold else FontWeight.Normal),
+                                        color = if (i == picked) c.text else c.muted, maxLines = 1, softWrap = false,
+                                        modifier = Modifier.wrapContentWidth(unbounded = true))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- places (legend + filter) ----
+            if (keys.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PickChip("All places", only == null) { only = null }
+                keys.forEach { k -> PickChip(k, only == k, colors[k]) { only = if (only == k) null else k } }
+            }
+
+            // ---- picked week / month ----
+            val (pFrom, pList) = buckets[picked]
+            val pShown = only?.let { o -> pList.filter { placeKey(it.second) == o } } ?: pList
+            val title = if (isWeek) "Week of " + SimpleDateFormat("d MMM", no.lionflow.app.ui.l10n.L10n.locale).format(Date(pFrom))
+                else SimpleDateFormat("LLLL yyyy", no.lionflow.app.ui.l10n.L10n.locale).format(Date(pFrom)).replaceFirstChar { it.uppercase() }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.card).border(1.dp, c.line, RoundedCornerShape(22.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = Type.small, color = c.muted)
+                        Text(kwh(pShown.sumOf { it.first.kwh }), style = Type.display.copy(fontSize = 28.sp, fontWeight = FontWeight.SemiBold), color = c.text)
+                    }
+                    val priced = pShown.filter { it.second.price != null }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(nSessions(pShown.size), style = Type.small, color = c.muted)
+                        if (priced.isNotEmpty()) Text("≈ " + money(priced.sumOf { it.first.kwh * (it.second.price ?: 0.0) }, cfg.currency), style = Type.body.copy(fontWeight = FontWeight.SemiBold), color = c.text)
+                    }
+                }
+                val rows = pShown.groupBy { placeKey(it.second) }.map { (k, v) -> Triple(k, v, v.sumOf { it.first.kwh }) }.sortedByDescending { it.third }
+                if (rows.isEmpty()) Text("No charging in this period.", style = Type.small, color = c.muted)
+                rows.forEach { (k, v, sum) ->
+                    Divider()
+                    val priced = v.filter { it.second.price != null }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.padding(end = 10.dp).size(10.dp).clip(CircleShape).background(colors[k] ?: c.muted))
+                        Column(Modifier.weight(1f)) {
+                            Text(k, style = Type.body, color = c.text)
+                            Text(nSessions(v.size) + if (priced.isNotEmpty()) " · ≈ ${money(priced.sumOf { it.first.kwh * (it.second.price ?: 0.0) }, cfg.currency)}" else "", style = Type.tiny, color = c.muted)
+                        }
+                        Text(kwh(sum), style = Type.stat.copy(fontSize = 18.sp), color = c.text)
+                    }
+                }
+            }
+
+            // ---- whole span ----
+            val all = buckets.flatMap { it.second }.let { l -> only?.let { o -> l.filter { placeKey(it.second) == o } } ?: l }
+            val allKwh = all.sumOf { it.first.kwh }
+            val allPriced = all.filter { it.second.price != null }
+            Text(
+                "${spans[span].first}: ${kwh(allKwh)} in ${all.size} sessions · ${kwh(allKwh / n)} per ${if (isWeek) "week" else "month"} on average" +
+                    if (allPriced.isNotEmpty()) " · ≈ ${money(allPriced.sumOf { it.first.kwh * (it.second.price ?: 0.0) }, cfg.currency)}" else "",
+                style = Type.small, color = c.text2,
+            )
+            if (showCost && allPriced.size < all.size) Text("${all.size - allPriced.size} sessions have no price and count as 0. Add prices under Places & prices.", style = Type.tiny, color = c.muted)
+            Text("Tap a bar to see that ${if (isWeek) "week" else "month"} by place. Tap a place to show only it.", style = Type.tiny, color = c.muted)
+        }
+    }
+}
+
+/** A round top for the chart axis: 1, 2, 2.5 or 5 × 10ⁿ. */
+private fun niceMax(v: Double): Double {
+    if (v <= 0) return 0.0
+    val p = Math.pow(10.0, Math.floor(Math.log10(v)))
+    return listOf(1.0, 2.0, 2.5, 5.0, 10.0).map { it * p }.first { it >= v }
+}
+
+private fun axis(v: Double) = if (v <= 0) "0" else String.format(Locale.US, if (v != Math.floor(v)) "%.1f" else "%.0f", v)
