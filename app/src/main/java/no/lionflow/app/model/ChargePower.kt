@@ -28,6 +28,9 @@ object ChargePower {
 
     data class Reading(val kw: Double, val measured: Boolean)
 
+    /** EV Remote: the most an AC charge can be (11 kW on-board charger, a little over for rounding). */
+    private const val AC_MAX_KW = 11.5
+
     private var prefs: SharedPreferences? = null
     private var settings: SettingsStore? = null
 
@@ -302,7 +305,7 @@ object ChargePower {
         val e = energyIn(st) ?: return st
         val arr = load()
         if (arr.isNotEmpty() && arr.last().first == t) return st
-        val keep = (arr + (t to e)).filter { t - it.first <= 45 * 60_000L }.takeLast(12)
+        val keep = (arr + (t to e)).filter { t - it.first <= 75 * 60_000L }.takeLast(16)
         p.edit().putString(k("s"), JSONArray(keep.map { JSONArray().put(it.first).put(it.second) }).toString()).apply()
         return st
     }
@@ -378,11 +381,14 @@ object ChargePower {
 
     fun reading(st: VehicleStatus?): Reading? {
         if (st == null || !st.isCharging) return null
-        val max = if (st.chargingMode == "Quick") 250.0 else 23.0
+        // EV Remote: the Mokka-e's on-board charger takes at most 11 kW on AC (was 23).
+        val max = if (st.chargingMode == "Quick") 250.0 else AC_MAX_KW
         val samples = load()
         val newest = samples.lastOrNull()
         if (newest != null) {
-            val base = samples.lastOrNull { newest.first - it.first in 4 * 60_000L..40 * 60_000L }
+            // EV Remote: the oldest report up to 70 min back (was the newest 4–40 min back). The level comes in whole %
+            // and the car sometimes sends it late (03:49 48 % → 03:51 57 %), so a short span gave 21 kW or far too little.
+            val base = samples.firstOrNull { newest.first - it.first in 4 * 60_000L..70 * 60_000L }
             if (base != null) {
                 val kw = (newest.second - base.second) / ((newest.first - base.first) / 3_600_000.0)
                 if (kw in 0.5..max) return Reading(kw, true)

@@ -165,4 +165,6 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   again (car position), and the trips too when a newer route or car-report trip exists, a trip of the last 6 h has no
   energy yet, or 3 h passed (at most every 10 min). Before, trips loaded once per app start.
 - Trip route map (RouteMap.kt): the end is a chequered finish dot (bitmap `finishDot`, SymbolLayer) on top; start as before.
+- Charging kW (ChargePower.reading): measured over the oldest report up to 70 min back (samples kept 75 min), not the
+  newest 4–40 min back; AC at most 11.5 kW (was 23). Whole-% levels sent late gave 21 kW on an 11 kW charger.
 - When merging upstream: keep our README.md, UPSTREAM.md, PLAN.md and .github/workflows/build.yml.
