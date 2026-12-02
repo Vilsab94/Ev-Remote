@@ -8,15 +8,24 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import kotlinx.coroutines.delay
 import no.lionflow.app.LionFlowApp
 import no.lionflow.app.MainActivity
 import no.lionflow.app.R
+import no.lionflow.app.api.CommandResult
 import no.lionflow.app.ui.l10n.tr
 
 /**
- * EV Remote: the small home-screen widget. Battery %, charging / plugged in, a pre-heating light
- * (orange = off, green = on) and refresh. Uses the same data and refresh as the big widget (CarWidget);
- * tapping anywhere else opens the app.
+ * EV Remote: the small home-screen widget (3×1, light). Top: plug (green = plugged in), bolt (green = charging),
+ * battery bar, % and range. Bottom: when updated (tap to refresh), pre-heating on (green while running) and
+ * off (red while the request is sent). Same data and refresh as the big widget (CarWidget); tapping
+ * anywhere else opens the app.
  */
 class MiniWidget : AppWidgetProvider() {
 
@@ -29,7 +38,52 @@ class MiniWidget : AppWidgetProvider() {
         if (WidgetData.load(context) == null) CarWidget.refresh(context)
     }
 
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        when (intent.action) {
+            ACTION_HEAT_ON -> preheat(context, true)
+            ACTION_HEAT_OFF -> preheat(context, false)
+        }
+    }
+
     companion object {
+        const val ACTION_HEAT_ON = "no.lionflow.app.MINI_HEAT_ON"
+        const val ACTION_HEAT_OFF = "no.lionflow.app.MINI_HEAT_OFF"
+        private fun prefs(ctx: Context) = ctx.getSharedPreferences("lf_widget_mini", Context.MODE_PRIVATE)
+
+        /** "on" / "off" while a pre-heating request is on its way, else null. */
+        internal fun sending(ctx: Context): String? = prefs(ctx).getString("sending", null)?.let { v ->
+            // A request never takes more than a few minutes; don't stay red if the app was killed meanwhile.
+            if (System.currentTimeMillis() - prefs(ctx).getLong("sendingAt", 0) > 5 * 60_000) null else v
+        }
+        internal fun setSending(ctx: Context, v: String?) {
+            prefs(ctx).edit().putString("sending", v).putLong("sendingAt", System.currentTimeMillis()).apply()
+            CarWidget.updateAll(ctx)
+        }
+
+        /** After a pre-heating command the car takes a while to report it: show the new state for 5 minutes. */
+        internal fun hold(ctx: Context, on: Boolean) {
+            prefs(ctx).edit().putBoolean("hold", on).putLong("holdUntil", System.currentTimeMillis() + 5 * 60_000).apply()
+            CarWidget.updateAll(ctx)
+        }
+        private fun held(ctx: Context): Boolean? =
+            if (System.currentTimeMillis() < prefs(ctx).getLong("holdUntil", 0)) prefs(ctx).getBoolean("hold", false) else null
+
+        private fun preheat(ctx: Context, on: Boolean) {
+            val app = ctx.applicationContext as LionFlowApp
+            if (!app.remote.isSetUp) { toast(ctx, "Set up remote control first (Settings › Security)"); return }
+            if (sending(ctx) != null) return
+            setSending(ctx, if (on) "on" else "off")
+            WorkManager.getInstance(ctx).enqueueUniqueWork(
+                "widget-preheat", ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<MiniPreheatWorker>().setInputData(workDataOf("on" to on)).build(),
+            )
+        }
+
+        internal fun toast(ctx: Context, text: String) = android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(ctx, tr(text), android.widget.Toast.LENGTH_LONG).show()
+        }
+
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, MiniWidget::class.java))
@@ -43,6 +97,7 @@ class MiniWidget : AppWidgetProvider() {
 
         private fun build(ctx: Context): RemoteViews {
             val app = ctx.applicationContext as LionFlowApp
+            val s = app.settings.value
             val snap = WidgetData.load(ctx)
             val refreshing = WidgetData.isRefreshing(ctx)
             val signedIn = app.api.isSignedIn
@@ -51,25 +106,42 @@ class MiniWidget : AppWidgetProvider() {
             v.setViewVisibility(R.id.m_refresh_icon, if (refreshing) View.GONE else View.VISIBLE)
             v.setViewVisibility(R.id.m_spinner, if (refreshing) View.VISIBLE else View.GONE)
 
+            var charging = false; var plugged = false; var precond = false
             if (snap == null || !signedIn) {
-                v.setTextViewText(R.id.m_battery, "—")
-                v.setImageViewResource(R.id.m_state_icon, R.drawable.ic_w_plug)
-                v.setImageViewResource(R.id.m_heat_icon, R.drawable.ic_w_fan_on)
+                v.setTextViewText(R.id.m_pct, "—")
+                v.setTextViewText(R.id.m_km, "—")
+                v.setProgressBar(R.id.m_bar, 100, 0, false)
             } else {
                 val battery = snap.optDouble("battery", -1.0)
-                val charging = snap.optBoolean("charging")
-                val plugged = snap.optBoolean("plugged")
-                v.setTextViewText(R.id.m_battery, if (battery >= 0) withSmall("${battery.toInt()}", "%", 0.5f) else "—")
-                // Icons only: yellow bolt while charging, green plug when plugged in, grey plug when not.
-                v.setImageViewResource(R.id.m_state_icon, when {
-                    charging -> R.drawable.ic_w_bolt
-                    plugged -> R.drawable.ic_w_plug_green
-                    else -> R.drawable.ic_w_plug
-                })
-                v.setContentDescription(R.id.m_state_icon, tr(if (charging) "Charging" else if (plugged) "Plugged in" else "Not plugged in"))
-                v.setImageViewResource(R.id.m_heat_icon, if (snap.optBoolean("precond")) R.drawable.ic_w_fan_green else R.drawable.ic_w_fan_on)
+                val range = snap.optDouble("range", -1.0)
+                charging = snap.optBoolean("charging")
+                plugged = snap.optBoolean("plugged") || charging
+                precond = held(ctx) ?: snap.optBoolean("precond")
+                v.setTextViewText(R.id.m_pct, if (battery >= 0) "${battery.toInt()}%" else "—")
+                v.setProgressBar(R.id.m_bar, 100, battery.coerceIn(0.0, 100.0).toInt(), false)
+                val mi = s.distanceUnit == "mi"
+                v.setTextViewText(R.id.m_km, if (range >= 0) "${Math.round(if (mi) range * 0.621371 else range)} ${tr(if (mi) "mi" else "km")}" else "—")
             }
-            v.setTextViewText(R.id.m_updated, tr(WidgetData.status(ctx) ?: CarWidget.updatedLine(snap, signedIn, short = true)))
+            v.setImageViewResource(R.id.m_plug, if (plugged) R.drawable.ic_m_plug_green else R.drawable.ic_m_plug_grey)
+            v.setImageViewResource(R.id.m_bolt, if (charging) R.drawable.ic_m_bolt_green else R.drawable.ic_m_bolt_grey)
+            v.setContentDescription(R.id.m_plug, tr(if (plugged) "Plugged in" else "Not plugged in"))
+            v.setContentDescription(R.id.m_bolt, tr(if (charging) "Charging" else "Not charging"))
+
+            // Pre-heating: "on" green while running (or being started), "off" red while the stop is sent.
+            val sending = sending(ctx)
+            val onLit = sending == "on" || (precond && sending != "off")
+            val offLit = sending == "off"
+            v.setInt(R.id.m_heat_on, "setBackgroundResource", if (onLit) R.drawable.widget_mini_btn_green else R.drawable.widget_mini_btn)
+            v.setImageViewResource(R.id.m_heat_on_icon, if (onLit) R.drawable.ic_m_fan_white else R.drawable.ic_m_fan_dark)
+            v.setInt(R.id.m_heat_off, "setBackgroundResource", if (offLit) R.drawable.widget_mini_btn_red else R.drawable.widget_mini_btn)
+            v.setImageViewResource(R.id.m_heat_off_icon, if (offLit) R.drawable.ic_m_fan_off_white else R.drawable.ic_m_fan_off_dark)
+
+            val line = WidgetData.status(ctx) ?: CarWidget.updatedLine(snap, signedIn, short = true)
+            v.setTextViewText(R.id.m_updated, tr(when (sending) {
+                "on" -> "Starting pre-heating…"
+                "off" -> "Stopping pre-heating…"
+                else -> line
+            }))
 
             v.setOnClickPendingIntent(R.id.m_root, PendingIntent.getActivity(
                 ctx, 11, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -77,12 +149,62 @@ class MiniWidget : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.m_refresh, PendingIntent.getBroadcast(
                 ctx, 12, Intent(ctx, CarWidget::class.java).setAction(CarWidget.ACTION_REFRESH),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            v.setOnClickPendingIntent(R.id.m_heat_on, PendingIntent.getBroadcast(
+                ctx, 13, Intent(ctx, MiniWidget::class.java).setAction(ACTION_HEAT_ON),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            v.setOnClickPendingIntent(R.id.m_heat_off, PendingIntent.getBroadcast(
+                ctx, 14, Intent(ctx, MiniWidget::class.java).setAction(ACTION_HEAT_OFF),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             return v
         }
+    }
+}
 
-        private fun withSmall(big: String, small: String, f: Float): CharSequence =
-            android.text.SpannableString(big + small).apply {
-                setSpan(android.text.style.RelativeSizeSpan(f), big.length, big.length + small.length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+/**
+ * EV Remote: starts or stops pre-heating from the small widget, the same way as the app's button. A plugged-in
+ * car that isn't charging gets charging switched on first when "grid power for schedules" is on (the widget
+ * can't ask), so the heater doesn't drain the battery.
+ */
+class MiniPreheatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext as LionFlowApp
+        val on = inputData.getBoolean("on", true)
+        val label = if (on) "Pre-heating" else "Stop pre-heating"
+        try {
+            val vehicle = app.api.cachedVehicle() ?: run { MiniWidget.toast(app, "Open EV Remote to finish setup"); return Result.success() }
+            val st = app.api.readStatus(vehicle)
+            if (on && st.energyType == "Hybrid" && (st.batteryPct ?: 100.0) < 50 && !st.plugged) {
+                MiniWidget.toast(app, "Plug-in hybrids can only pre-heat with at least 50 % battery. Charge the car first.")
+                return Result.success()
             }
+            val gp = no.lionflow.app.work.GridPreheat
+            if (on && gp.wouldUseBattery(st) && gp.forSchedules(app)) {
+                val c = gp.startChargingNow(app, st)
+                if (c is CommandResult.Failed) app.remote.addLog("widget pre-heating: couldn't start charging (${c.reason}), from the battery")
+            }
+            val r = app.remote.preconditioning(on, st.programsJson())
+            val already = r is CommandResult.Failed && r.reason.contains(if (on) "already running" else "wasn't running")
+            if (r !is CommandResult.Failed || already) no.lionflow.app.model.ChargePower.rememberPrecond(on)
+            val ended = if (on) r is CommandResult.Failed && !already else r !is CommandResult.Failed || already
+            if (ended && gp.active(app)) gp.stopCharging(app, if (on) "pre-heating didn't start" else "pre-heating stopped")
+            app.remote.addLog("widget $label: " + when (r) { is CommandResult.Failed -> r.reason; else -> "sent" })
+            if (r is CommandResult.Failed && !already) MiniWidget.toast(app, "$label didn't go through: ${r.reason}")
+            else {
+                // Show the new state straight away; the car's own report follows.
+                MiniWidget.hold(app, on)
+                MiniWidget.toast(app, if (on) "Pre-heating on" else "Pre-heating off")
+            }
+        } catch (e: Exception) {
+            app.remote.addLog("widget $label failed: ${e.javaClass.simpleName}")
+            MiniWidget.toast(app, "$label didn't go through — try again in the app")
+        } finally {
+            MiniWidget.setSending(app, null)
+        }
+        // Read the car's status a little later so the widget shows what the car really does.
+        try {
+            delay(20_000)
+            app.api.cachedVehicle()?.let { v -> WidgetData.save(app, no.lionflow.app.model.ChargePower.record(app.api.readStatus(v))) }
+        } catch (_: Exception) { }
+        return Result.success()
     }
 }

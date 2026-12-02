@@ -181,8 +181,9 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   tap a place to show only it. Drawn with plain Compose boxes, no chart library. Icon `LfIcons.Chart`.
 - Home "Charging this month" opens the Charging tab at the charging log (`ChargeLogJump`, `LocalScreenScroll` from
   `ScreenColumn` in Root.kt).
-- Small widget (widget/MiniWidget.kt, layout widget_mini, xml widget_mini_info, 3×1): battery %, an icon (yellow bolt
-  charging, green plug plugged in, grey plug not),
-  pre-heating light (orange off, green on; shows the state only) and refresh. Same WidgetData and refresh as CarWidget;
-  `CarWidget.updateAll` also updates it.
+- Small widget (widget/MiniWidget.kt, layout widget_mini, xml widget_mini_info, 3×1, light colours mini_*): plug
+  (green = plugged in), bolt (green = charging), battery bar, %, range; "Updated …" (tap = refresh); pre-heating on
+  (green while running) and off (red while sent). The buttons run `MiniPreheatWorker`: same steps as the app's
+  button, grid power first when "grid power for schedules" is on; the state is held 5 min. `CarWidget.updateAll`
+  also updates it.
 - When merging upstream: keep our README.md, UPSTREAM.md, PLAN.md and .github/workflows/build.yml.
