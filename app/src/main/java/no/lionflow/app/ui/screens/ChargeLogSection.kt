@@ -85,12 +85,14 @@ fun ChargeLogSection(ui: UiState, s: AppSettings) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     var logY by remember { mutableStateOf<Float?>(null) }
     Box(Modifier.fillMaxWidth().onGloballyPositioned { logY = it.positionInParent().y }) { SectionTitle("Charging log") }
-    LaunchedEffect(ChargeLogJump.pending, logY) {
-        val y = logY
-        if (ChargeLogJump.pending && y != null && scroll != null) {
-            ChargeLogJump.pending = false
-            scroll.animateScrollTo((y + with(density) { 12.dp.toPx() }).toInt())
-        }
+    // Keyed on the position only: clearing the flag must not restart (and so cancel) the scroll.
+    LaunchedEffect(logY != null) {
+        val y = logY ?: return@LaunchedEffect
+        if (!ChargeLogJump.pending || scroll == null) return@LaunchedEffect
+        ChargeLogJump.pending = false
+        // Wait a frame so the screen's full height is known, then jump straight there.
+        androidx.compose.runtime.withFrameNanos { }
+        scroll.scrollTo(((logY ?: y) + with(density) { 12.dp.toPx() }).toInt())
     }
 
     // ---- totals for the last 30 days ----
