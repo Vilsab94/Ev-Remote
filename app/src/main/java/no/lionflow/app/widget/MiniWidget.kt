@@ -53,22 +53,20 @@ class MiniWidget : AppWidgetProvider() {
 
             if (snap == null || !signedIn) {
                 v.setTextViewText(R.id.m_battery, "—")
-                v.setTextViewText(R.id.m_state, tr("No data yet"))
                 v.setImageViewResource(R.id.m_state_icon, R.drawable.ic_w_plug)
                 v.setImageViewResource(R.id.m_heat_icon, R.drawable.ic_w_fan_on)
             } else {
                 val battery = snap.optDouble("battery", -1.0)
                 val charging = snap.optBoolean("charging")
                 val plugged = snap.optBoolean("plugged")
-                val kw = snap.optString("kw").takeIf { it.isNotBlank() }
                 v.setTextViewText(R.id.m_battery, if (battery >= 0) withSmall("${battery.toInt()}", "%", 0.5f) else "—")
-                v.setImageViewResource(R.id.m_state_icon, if (charging) R.drawable.ic_w_bolt else R.drawable.ic_w_plug)
-                v.setTextViewText(R.id.m_state, tr(when {
-                    charging -> "Charging" + (kw?.let { " $it" } ?: "")
-                    plugged -> "Plugged in"
-                    else -> "Not plugged in"
-                }))
-                v.setTextColor(R.id.m_state, ctx.getColor(if (charging || plugged) R.color.widget_text else R.color.widget_muted))
+                // Icons only: yellow bolt while charging, green plug when plugged in, grey plug when not.
+                v.setImageViewResource(R.id.m_state_icon, when {
+                    charging -> R.drawable.ic_w_bolt
+                    plugged -> R.drawable.ic_w_plug_green
+                    else -> R.drawable.ic_w_plug
+                })
+                v.setContentDescription(R.id.m_state_icon, tr(if (charging) "Charging" else if (plugged) "Plugged in" else "Not plugged in"))
                 v.setImageViewResource(R.id.m_heat_icon, if (snap.optBoolean("precond")) R.drawable.ic_w_fan_green else R.drawable.ic_w_fan_on)
             }
             v.setTextViewText(R.id.m_updated, tr(WidgetData.status(ctx) ?: CarWidget.updatedLine(snap, signedIn, short = true)))
