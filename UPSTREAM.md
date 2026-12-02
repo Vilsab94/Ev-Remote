@@ -183,7 +183,8 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   `ScreenColumn` in Root.kt).
 - Small widget (widget/MiniWidget.kt, layout widget_mini, xml widget_mini_info, 2×2, light grey, colours mini_*): name + refresh button, big
   range with a small grey unit, "Updated 10 min ago" (as the app); plug
-  (green = plugged in), bolt (green = charging), battery bar, %; a grey panel with solid fan icons: pre-heating on
+  (green = plugged in), bolt (green = charging, blue = plugged in and waiting for the delayed start, WidgetData
+  "delayed" from `ChargePower.delayedNow`), battery bar, %; a grey panel with solid fan icons: pre-heating on
   (the fan icon itself turns green while running; the off fan red while sent). The buttons run `MiniPreheatWorker`: same steps as the app's
   button, grid power first when "grid power for schedules" is on; the state is held 5 min. `CarWidget.updateAll`
   also updates it.

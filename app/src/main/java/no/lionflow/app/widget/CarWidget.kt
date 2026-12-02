@@ -46,6 +46,8 @@ object WidgetData {
             .put("kw", no.lionflow.app.model.ChargePower.label(st) ?: "")
             .put("outside", st.outsideTempC ?: -999.0)
             .put("precond", st.preheating)
+            // EV Remote: plugged in and waiting for the scheduled (delayed) start; the small widget shows a blue bolt.
+            .put("delayed", st.plugged && !st.isCharging && no.lionflow.app.model.ChargePower.delayedNow(st))
             .put("carTime", st.updatedAtMillis ?: now)
             .put("fetched", now)
         // Some cars don't report a position; JSON can't hold NaN, so only add real numbers.

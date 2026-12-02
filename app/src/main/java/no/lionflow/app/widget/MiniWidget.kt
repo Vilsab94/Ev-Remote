@@ -120,7 +120,7 @@ class MiniWidget : AppWidgetProvider() {
             v.setViewVisibility(R.id.m_refresh_icon, if (refreshing) View.GONE else View.VISIBLE)
             v.setViewVisibility(R.id.m_spinner, if (refreshing) View.VISIBLE else View.GONE)
 
-            var charging = false; var plugged = false; var precond = false
+            var charging = false; var plugged = false; var precond = false; var delayed = false
             if (snap == null || !signedIn) {
                 v.setTextViewText(R.id.m_pct, "—")
                 v.setTextViewText(R.id.m_km, "—")
@@ -131,6 +131,7 @@ class MiniWidget : AppWidgetProvider() {
                 charging = snap.optBoolean("charging")
                 plugged = snap.optBoolean("plugged") || charging
                 precond = held(ctx) ?: snap.optBoolean("precond")
+                delayed = !charging && snap.optBoolean("delayed")
                 v.setTextViewText(R.id.m_pct, if (battery >= 0) "${battery.toInt()}%" else "—")
                 v.setProgressBar(R.id.m_bar, 100, battery.coerceIn(0.0, 100.0).toInt(), false)
                 val mi = s.distanceUnit == "mi"
@@ -138,9 +139,10 @@ class MiniWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.m_km, if (range >= 0) unitText("${Math.round(if (mi) range * 0.621371 else range)}", " " + tr(if (mi) "mi" else "km"), ctx.getColor(R.color.mini_muted)) else "—")
             }
             v.setImageViewResource(R.id.m_plug, if (plugged) R.drawable.ic_m_plug_green else R.drawable.ic_m_plug_grey)
-            v.setImageViewResource(R.id.m_bolt, if (charging) R.drawable.ic_m_bolt_green else R.drawable.ic_m_bolt_grey)
+            // Bolt: green charging, blue plugged in and waiting for the delayed start, grey otherwise.
+            v.setImageViewResource(R.id.m_bolt, when { charging -> R.drawable.ic_m_bolt_green; delayed -> R.drawable.ic_m_bolt_blue; else -> R.drawable.ic_m_bolt_grey })
             v.setContentDescription(R.id.m_plug, tr(if (plugged) "Plugged in" else "Not plugged in"))
-            v.setContentDescription(R.id.m_bolt, tr(if (charging) "Charging" else "Not charging"))
+            v.setContentDescription(R.id.m_bolt, tr(when { charging -> "Charging"; delayed -> "Waiting for the scheduled start"; else -> "Not charging" }))
 
             // Pre-heating: the "on" fan turns green while running (or being started), the "off" fan red while the stop is sent.
             val sending = sending(ctx)
