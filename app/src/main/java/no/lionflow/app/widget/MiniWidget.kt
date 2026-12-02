@@ -134,8 +134,8 @@ class MiniWidget : AppWidgetProvider() {
                 delayed = !charging && snap.optBoolean("delayed")
                 v.setTextViewText(R.id.m_pct, if (battery >= 0) "${battery.toInt()}%" else "—")
                 v.setProgressBar(R.id.m_bar, 100, battery.coerceIn(0.0, 100.0).toInt(), false)
-                // EV Remote's own charge limit, when it's on: light green from the battery level up to the limit.
-                val limit = if (s.chargeLimitOn && battery >= 0 && s.chargeLimitPct > battery) s.chargeLimitPct else 0
+                // EV Remote's own charge limit, when it's on and the car is plugged in: light green from the battery level up to the limit.
+                val limit = if (s.chargeLimitOn && plugged && battery >= 0 && s.chargeLimitPct > battery) s.chargeLimitPct else 0
                 v.setInt(R.id.m_bar, "setSecondaryProgress", limit)
                 val mi = s.distanceUnit == "mi"
                 // Bold number, smaller grey unit, as in the classic EV app widgets.
