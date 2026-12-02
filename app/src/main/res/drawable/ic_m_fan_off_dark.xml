@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- EV Remote: solid four-blade fan (small widget pre-heating) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <group android:pivotX="12" android:pivotY="12" android:rotation="0"><path android:fillColor="@color/mini_text" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
-    <group android:pivotX="12" android:pivotY="12" android:rotation="90"><path android:fillColor="@color/mini_text" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
-    <group android:pivotX="12" android:pivotY="12" android:rotation="180"><path android:fillColor="@color/mini_text" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
-    <group android:pivotX="12" android:pivotY="12" android:rotation="270"><path android:fillColor="@color/mini_text" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
-    <path android:fillColor="@color/mini_text" android:pathData="M12 9.4a2.6 2.6 0 1 1 0 5.2a2.6 2.6 0 1 1 0-5.2z"/>
+    <group android:pivotX="12" android:pivotY="12" android:rotation="0"><path android:fillColor="@color/mini_fan" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
+    <group android:pivotX="12" android:pivotY="12" android:rotation="90"><path android:fillColor="@color/mini_fan" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
+    <group android:pivotX="12" android:pivotY="12" android:rotation="180"><path android:fillColor="@color/mini_fan" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
+    <group android:pivotX="12" android:pivotY="12" android:rotation="270"><path android:fillColor="@color/mini_fan" android:pathData="M12 12C10.2 10.2 9.6 6.4 11.3 3.9C12.6 2 15.6 2.4 16 4.8C16.4 7.4 14.1 9.6 12 12Z"/></group>
+    <path android:fillColor="@color/mini_fan" android:pathData="M12 9.4a2.6 2.6 0 1 1 0 5.2a2.6 2.6 0 1 1 0-5.2z"/>
     <path android:fillColor="@color/mini_btn" android:pathData="M12 11a1 1 0 1 1 0 2a1 1 0 1 1 0-2z"/>
     <path android:strokeColor="@color/mini_btn" android:strokeWidth="4.6" android:strokeLineCap="round" android:pathData="M3.5 3.5L20.5 20.5"/>
-    <path android:strokeColor="@color/mini_text" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M3.5 3.5L20.5 20.5"/>
+    <path android:strokeColor="@color/mini_fan" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M3.5 3.5L20.5 20.5"/>
 </vector>

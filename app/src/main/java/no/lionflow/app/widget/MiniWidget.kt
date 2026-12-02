@@ -147,14 +147,12 @@ class MiniWidget : AppWidgetProvider() {
             v.setContentDescription(R.id.m_plug, tr(if (plugged) "Plugged in" else "Not plugged in"))
             v.setContentDescription(R.id.m_bolt, tr(if (charging) "Charging" else "Not charging"))
 
-            // Pre-heating: "on" green while running (or being started), "off" red while the stop is sent.
+            // Pre-heating: the "on" fan turns green while running (or being started), the "off" fan red while the stop is sent.
             val sending = sending(ctx)
             val onLit = sending == "on" || (precond && sending != "off")
             val offLit = sending == "off"
-            v.setInt(R.id.m_heat_on, "setBackgroundResource", if (onLit) R.drawable.widget_mini_btn_green else 0)
-            v.setImageViewResource(R.id.m_heat_on_icon, if (onLit) R.drawable.ic_m_fan_white else R.drawable.ic_m_fan_dark)
-            v.setInt(R.id.m_heat_off, "setBackgroundResource", if (offLit) R.drawable.widget_mini_btn_red else 0)
-            v.setImageViewResource(R.id.m_heat_off_icon, if (offLit) R.drawable.ic_m_fan_off_white else R.drawable.ic_m_fan_off_dark)
+            v.setImageViewResource(R.id.m_heat_on_icon, if (onLit) R.drawable.ic_m_fan_green else R.drawable.ic_m_fan_dark)
+            v.setImageViewResource(R.id.m_heat_off_icon, if (offLit) R.drawable.ic_m_fan_off_red else R.drawable.ic_m_fan_off_dark)
 
             val line = WidgetData.status(ctx) ?: updatedAt(snap, signedIn)
             v.setTextViewText(R.id.m_updated, tr(when (sending) {
