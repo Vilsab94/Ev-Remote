@@ -1082,10 +1082,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun smartWhy(slot: Int) = no.lionflow.app.work.SmartSchedule.why(app(), slot)
 
     /** Turn Smart schedule on/off or change its limit. */
-    fun setSmart(mode: String, temp: Int) {
+    fun setSmart(mode: String, cold: Int = settings.value.smartCold, warm: Int = settings.value.smartWarm) {
         val wasOn = settings.value.smartMode.isNotEmpty()
         if (mode.isNotEmpty() && !wasOn) no.lionflow.app.work.SmartSchedule.setDesired(app(), _ui.value.status?.programs.orEmpty())
-        settings.update { it.copy(smartMode = mode, smartTemp = temp) }
+        // With both limits on, the warm one stays above the cold one (else every temperature would run).
+        settings.update { it.copy(smartMode = mode, smartCold = cold, smartWarm = if (mode == "both" && warm <= cold) cold + 1 else warm) }
         if (mode.isEmpty() && wasOn) {
             // Give the car the user's own schedules back.
             val want = no.lionflow.app.work.SmartSchedule.desired(app())
