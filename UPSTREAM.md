@@ -28,6 +28,22 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
 - Checked up to LionFlow `02df55c` (2026-11-27). Taken (2026-12-01): 02df55c trip energy (`TripEnergy.fill`: the car's
   figure, else average × km, else battery % drop × usable kWh, else EV Remote's own car-report trip; `energyEstimated`
   → "≈"). Conflicts kept ours: Trip end position/wayPoints fields, TripsService "from battery" texts. Not taken: tests, iOS.
+- Checked up to LionFlow `5b3f9f6` (2026-12-03). Taken by hand (2026-12-03):
+  - ce434ac `model/Battery12.kt` (no own wake-ups while the 12 V reading is low): `LOW_PERCENT` 55 instead of 40 (the
+    Mokka-e reports a level, last 64 %). `preWake(spare12V = !force)`; Waker.wake (widget refresh) and wakeAndWait
+    (ChargeWake/GridPreheat, force) don't spare it, wakeAndRefresh / WakeWorker do; CarHub spare12V = false.
+  - 8c8be60 resend on 500 (also a 500 within 5 s of 903) and "▶ label" / outcome lines in the log; texts say "the server".
+  - 46fb80d `RemoteControl.confirmPreconditioningStopped()` from AppViewModel, CarHub and MiniPreheatWorker (after the
+    worker's finally). Not taken: mapping "wasn't running" to success in the MQTT callback (our preheatAnswer handles it).
+  - befd975 unlocked warning needs a report 10+ min after the first "unlocked"; EV Remote asks (wakes) the car only
+    while plugged in (`st.plugged`), else waits for the next report.
+  - e4b8af2 `AuthExpiredException(detail)`, only invalid_grant signs out, `sessionExpired()` + `api.forgetSignIn()` keep
+    remote control; smart schedule `smartCold`/`smartWarm` + mode "both"/"any" (PreheatSchedules `SmartLimit`).
+  - 826d58b (wi3ste #3) trips: `model/TripRange.kt`, custom period + picker, Show more trips, `data/TripHistory.kt`
+    (Settings `keepTrips`, filesDir/trip-history, in the backup), week-by-week log (`TripsResult.report`). Texts say
+    "the server"/"EV Remote" instead of Peugeot/LionFlow (those strings untranslated).
+  Not taken: Android Auto keyboard/Navigate/chargers list (wi3ste #1, #2), garage door, trip planner on iPhone, History
+  tab name, delayed-start and charging-speed commits (ours differ), tests, iOS.
 
 ## EV Remote changes (kept small so LionFlow updates merge easily)
 
