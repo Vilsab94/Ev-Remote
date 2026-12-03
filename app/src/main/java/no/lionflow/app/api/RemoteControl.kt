@@ -53,6 +53,10 @@ class RemoteControl(private val api: StellantisApi, private val secure: SecureSt
     private val wakeIds = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var wakeDone: CompletableDeferred<Unit>? = null
 
+    /** The 12 V battery's last reading when it is low (see [no.lionflow.app.model.Battery12]), else null. */
+    @Volatile var low12V: () -> Double? = { null }
+    @Volatile private var lowLogged = 0L
+
     /** Last answers from the car, newest first — shown in Settings › Command log for troubleshooting. */
     val log = java.util.concurrent.ConcurrentLinkedDeque<String>()
 
@@ -374,9 +378,17 @@ class RemoteControl(private val api: StellantisApi, private val secure: SecureSt
      * real command arrives. Skipped if a wake-up (or any command) went out within [minIntervalMs].
      * [onAwake] runs when the car confirms it is awake.
      */
-    suspend fun preWake(minIntervalMs: Long, force: Boolean = false, onAwake: () -> Unit = {}): Boolean {
+    suspend fun preWake(minIntervalMs: Long, force: Boolean = false, spare12V: Boolean = !force, onAwake: () -> Unit = {}): Boolean {
         if (!isSetUp) return false
         val now = System.currentTimeMillis()
+        // [spare12V]: skip it while the 12 V battery is low. Off when the user asked for it, or the car is on / charging.
+        if (spare12V) low12V()?.let { v ->
+            if (now - lowLogged > 30 * 60_000L) {
+                lowLogged = now
+                addLog("12 V battery low (${no.lionflow.app.model.Battery12.label(v)}) · automatic wake-ups paused")
+            }
+            return false
+        }
         if (now - lastWake < minIntervalMs) return false
         // [force]: the user asked for it (the refresh button), so the pause after unanswered wake-ups doesn't apply.
         if (!force && now < wakePauseUntil) return false

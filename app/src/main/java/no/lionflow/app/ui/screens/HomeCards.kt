@@ -262,13 +262,7 @@ internal fun FuelMonthCard(vm: AppViewModel, ui: UiState, s: AppSettings) {
 internal fun fuelMoney(v: Double, currency: String): String = String.format(Locale.US, if (v < 10) "%.1f" else "%.0f", v) + " " + currency
 
 /** The 12 V battery as the car shares it: volts on most cars, a level on some. */
-private fun battery12(st: VehicleStatus): String? {
-    val b = st.raw.optJSONObject("battery") ?: return null
-    if (!b.has("voltage") || b.isNull("voltage")) return null
-    val v = b.optDouble("voltage")
-    if (v.isNaN()) return null
-    return if (v > 30) "${v.roundToInt()} %" else String.format(Locale.US, "%.1f V", v)
-}
+private fun battery12(st: VehicleStatus): String? = no.lionflow.app.model.Battery12.reading(st.raw)?.let { no.lionflow.app.model.Battery12.label(it) }
 
 /** EV Remote: the 12 V indicator when the car gives it as a level (%), else null. */
 private fun battery12Pct(st: VehicleStatus): Double? =
