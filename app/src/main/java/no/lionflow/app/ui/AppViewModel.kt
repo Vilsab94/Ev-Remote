@@ -1026,7 +1026,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val c = gp.startChargingNow(app(), st)
             if (c is CommandResult.Failed) toast("Couldn't start charging (${c.reason}), pre-heating from the battery")
         }
+        val sentAt = System.currentTimeMillis()
         val r = remote.preconditioning(on, st.programsJson(), p).also { if (it !is CommandResult.Failed) no.lionflow.app.model.ChargePower.rememberPrecond(on) }
+        // Make sure it really stopped; sent once more if the car keeps going (LionFlow 46fb80d).
+        if (!on && r !is CommandResult.Failed) viewModelScope.launch {
+            val stopped = remote.confirmPreconditioningStopped(sentAt) { (_ui.value.status ?: st).programsJson() }
+            if (!stopped) {
+                holdPrecond = null
+                toast(no.lionflow.app.ui.l10n.L10n.tr("The car still reports pre-heating. Try again, or stop it in the car."))
+            }
+            refresh()
+        }
         // Pre-heating stopped (or wasn't running, or didn't start): charging off again.
         val ended = if (on) r is CommandResult.Failed && !r.reason.contains(PREHEAT_ALREADY_ON)
             else r !is CommandResult.Failed || r.reason.contains(PREHEAT_ALREADY_OFF)

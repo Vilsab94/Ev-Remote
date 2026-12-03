@@ -482,6 +482,33 @@ class RemoteControl(private val api: StellantisApi, private val secure: SecureSt
     suspend fun lights(t: Tracker = Tracker()) = send("/Lights", JSONObject().put("duration", "10").put("action", "activate"), t)
     suspend fun wakeUp(t: Tracker = Tracker()) = send("/VehCharge/state", JSONObject().put("action", "state"), t)
 
+    /**
+     * After "stop pre-heating": checks that the car has stopped. Some cars (seen on an E-5008) now and then take the
+     * stop but keep pre-heating; then it is sent once more. False when the car still reports pre-heating after that.
+     * (LionFlow 46fb80d. Reads only, no wake-up: the car is awake right after the stop.)
+     */
+    suspend fun confirmPreconditioningStopped(sentAt: Long, programs: () -> JSONObject): Boolean {
+        for (round in 0..1) {
+            delay(80_000)
+            val v = try { api.currentVehicle() } catch (_: Exception) { null } ?: return true
+            val st = try { api.readStatus(v) } catch (_: Exception) { return true }
+            if (!st.preconditioningOn) return true
+            val fresh = (st.updatedAtMillis ?: 0L) > sentAt + 15_000L
+            if (round == 0) {
+                addLog("stop pre-heating: the car still reports pre-heating (${if (fresh) "new" else "older"} report), sending stop again")
+                val r = preconditioning(false, programs())
+                if (r is CommandResult.Failed) {
+                    if (r.reason.contains("wasn't running")) return true
+                    addLog("stop pre-heating again failed: ${r.reason}"); return false
+                }
+            } else {
+                addLog("stop pre-heating: still on after a second stop (${if (fresh) "new" else "older"} report)")
+                return !fresh
+            }
+        }
+        return true
+    }
+
     suspend fun preconditioning(on: Boolean, programs: JSONObject, t: Tracker = Tracker()) =
         send("/ThermalPrecond", JSONObject().put("asap", if (on) "activate" else "deactivate").put("programs", programs), t)
 

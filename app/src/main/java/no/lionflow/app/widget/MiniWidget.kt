@@ -235,6 +235,8 @@ class MiniPreheatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         val app = applicationContext as LionFlowApp
         val on = inputData.getBoolean("on", true)
         val label = if (on) "Pre-heating" else "Stop pre-heating"
+        var stopSentAt = 0L
+        var stopPrograms = org.json.JSONObject()
         try {
             val vehicle = app.api.cachedVehicle() ?: run { MiniWidget.toast(app, "Open EV Remote to finish setup"); return Result.success() }
             val st = app.api.readStatus(vehicle)
@@ -247,7 +249,9 @@ class MiniPreheatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 val c = gp.startChargingNow(app, st)
                 if (c is CommandResult.Failed) app.remote.addLog("widget pre-heating: couldn't start charging (${c.reason}), from the battery")
             }
+            val sentAt = System.currentTimeMillis()
             val r = app.remote.preconditioning(on, st.programsJson())
+            if (!on && r !is CommandResult.Failed) { stopSentAt = sentAt; stopPrograms = st.programsJson() }
             val already = r is CommandResult.Failed && r.reason.contains(if (on) "already running" else "wasn't running")
             if (r !is CommandResult.Failed || already) no.lionflow.app.model.ChargePower.rememberPrecond(on)
             val ended = if (on) r is CommandResult.Failed && !already else r !is CommandResult.Failed || already
@@ -265,9 +269,14 @@ class MiniPreheatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         } finally {
             MiniWidget.setSending(app, null)
         }
+        // After a stop: make sure it really stopped; sent once more if the car keeps going (LionFlow 46fb80d).
+        if (stopSentAt > 0) try {
+            if (!app.remote.confirmPreconditioningStopped(stopSentAt) { stopPrograms })
+                MiniWidget.toast(app, "The car still reports pre-heating. Try again, or stop it in the car.")
+        } catch (_: Exception) { }
         // Read the car's status a little later so the widget shows what the car really does.
         try {
-            delay(20_000)
+            if (stopSentAt == 0L) delay(20_000)
             app.api.cachedVehicle()?.let { v -> WidgetData.save(app, no.lionflow.app.model.ChargePower.record(app.api.readStatus(v))) }
         } catch (_: Exception) { }
         return Result.success()
