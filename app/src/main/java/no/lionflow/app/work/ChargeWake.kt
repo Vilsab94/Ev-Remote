@@ -123,6 +123,8 @@ object ChargeWake {
         no.lionflow.app.widget.WidgetData.save(app, st)
         log(app, "${if (answered == true) "car answered" else "no answer"} · ${st.batteryPct?.toInt() ?: "?"} % · ${st.chargingStatus ?: "?"}" +
             if (st.plugged) "" else " · unplugged")
+        // EV Remote: "Charging complete / stopped" right away, not at the next ~30 min background check.
+        try { ChargeNotes.check(app, st) { id, t, x -> notify(app, t, x, id) } } catch (_: Exception) { }
         // The charge limit (stops charging at the set %), as in the regular background check.
         if (!st.preconditioningOn) try {
             ChargeLimit.check(app, st)?.let { notify(app, "Charge limit", it) }

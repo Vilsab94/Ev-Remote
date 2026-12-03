@@ -59,11 +59,8 @@ class StatusWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             val prev = JSONObject(app.settings.notifySnapshot)
             val now = System.currentTimeMillis()
 
-            val prevCharging = prev.optString("charging")
-            if (s.notifyChargeDone && prevCharging == "InProgress" && st.chargingStatus == "Finished")
-                notify(1, "Charging complete", "Battery at ${st.batteryPct?.toInt() ?: "?"} %.")
-            if (s.notifyChargeStopped && prevCharging == "InProgress" && (st.chargingStatus == "Stopped" || st.chargingStatus == "Failure"))
-                notify(2, "Charging stopped", "Charging was interrupted at ${st.batteryPct?.toInt() ?: "?"} %.")
+            // EV Remote: shared with ChargeWake (15-min reads while charging), so the notice isn't up to 30 min late.
+            ChargeNotes.check(app, st, prev.optString("charging").ifEmpty { null }) { id, t, x -> notify(id, t, x) }
             // EV Remote: only right after it ended (the last check saw it on less than 20 min ago) and before driving off;
             // the 30-min check used to say "should be warm" after the car had been driven.
             val prevT = prev.optLong("t", 0L)

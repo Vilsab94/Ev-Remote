@@ -97,6 +97,8 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   work on Android 8–11). Battery optimization dialog once (Root.kt, `askedBatteryOpt`).
   RemoteControl's MQTT callback keeps a wake-up id after 903 (and calls the waiter there): upstream drops it at 903, so
   the car's answer "0" is logged as "? → 0" and `wakeAndWait()` timed out. Unanswered wake-ups retry only while charging.
+  "Charging complete / stopped" notices moved from StatusWorker to `work/ChargeNotes.kt`, called from StatusWorker and
+  `ChargeWake.run()` (keeps its own last state in prefs "charge_notes"), so they come at the 15-min read, not the 30-min check.
 - Pre-heat on grid power: `work/GridPreheat.kt` (`plan()` next to `ChargeWake.plan()`; exact alarms → `GridPreheatReceiver`
   → `GridPreheatWorker`, which wakes + reads every 5 min until pre-heating is off; `ChargeWake.plan()` skips while
   `ownActive()`; setting `gridPreheatSchedules` raw, on unless "0"). `AppViewModel.preconditioning()` asks
