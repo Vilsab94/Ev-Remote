@@ -520,8 +520,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _ui.update { it.copy(signingIn = true) }
             try {
+                val before = api.customerId
                 api.exchangeCode(code)
                 try { api.loadUserInfo() } catch (e: AuthExpiredException) { throw e } catch (_: Exception) {}
+                // Remote control kept from before the sign-in ended belongs to that account only (LionFlow e4b8af2).
+                if (before != null && api.customerId != null && api.customerId != before) remote.forget()
+                val keepRemote = remote.isSetUp
                 // Some accounts answer "No vehicle found" (404 / 40400) when the car isn't available to third-party apps: not a failed sign-in.
                 var none = false
                 val all = try { api.vehicles() } catch (e: no.lionflow.app.api.ApiException) {
@@ -534,7 +538,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 settings.saveAccounts(if (accs.any { it.id == cur }) accs.map { if (it.id == cur) it.copy(brand = settings.value.brand, country = settings.value.country) else it }
                     else accs + no.lionflow.app.data.SettingsStore.Account(cur, settings.value.brand, settings.value.country))
                 v?.let { no.lionflow.app.model.ChargeLog.setVin(it.vin); no.lionflow.app.model.ChargePower.setVin(it.vin) }
-                _ui.update { it.copy(vehicle = v, vehicles = all, signingIn = false, phase = Phase.SetupRemote, photoPath = v?.vin?.let { vin -> settings.photoFor(vin) }) }
+                _ui.update { it.copy(vehicle = v, vehicles = all, signingIn = false, phase = if (keepRemote) Phase.Ready else Phase.SetupRemote, photoPath = v?.vin?.let { vin -> settings.photoFor(vin) }) }
+                if (keepRemote) { remote.addLog("signed in again · remote control kept"); onUnlocked() }
                 if (v == null) toast(if (none) "Signed in, but ${no.lionflow.app.model.Brands.current.display} says no car is available on this account for the country you chose. If the car shows in ${no.lionflow.app.model.Brands.current.app}, check that the country matches the one in that app. Some newer cars can't be reached by other apps yet."
                     else "No car found on this account — add it in the ${no.lionflow.app.model.Brands.current.app} app first")
             } catch (e: Exception) {
@@ -623,6 +628,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openRemoteSetup() = _ui.update { it.copy(phase = Phase.SetupRemote, smsSent = false, setupError = null) }
+
+    /**
+     * The brand's server ended the sign-in (LionFlow e4b8af2). Write why in the command log, and keep remote control
+     * set up: after signing in again to the same account there is no new SMS code or security code to enter.
+     */
+    private fun sessionExpired(e: AuthExpiredException) {
+        remote.addLog("signed out by ${no.lionflow.app.model.Brands.current.display}: ${e.detail}")
+        toast("Your ${no.lionflow.app.model.Brands.current.display} session expired — please sign in again")
+        remote.disconnect()
+        ticker?.cancel()
+        api.forgetSignIn()
+        _ui.value = UiState(phase = Phase.SignedOut, photoPath = curPhoto(), serviceHistory = loadHistory())
+    }
 
     fun signOut() {
         if (isDemo) { exitDemo(); return }
@@ -844,8 +862,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: AuthExpiredException) {
                 if (profile != api.profile) return@launch
                 _ui.update { it.copy(refreshing = false) }
-                toast("Your ${no.lionflow.app.model.Brands.current.display} session expired — please sign in again")
-                signOut()
+                sessionExpired(e)
             } catch (e: Exception) {
                 if (profile != api.profile) return@launch
                 _ui.update { it.copy(refreshing = false) }
