@@ -199,6 +199,8 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   tap a place to show only it. Drawn with plain Compose boxes, no chart library. Icon `LfIcons.Chart`.
 - Home "Charging this month" opens the Charging tab at the charging log (`ChargeLogJump`, `LocalScreenScroll` from
   `ScreenColumn` in Root.kt).
+- Widget refresh (`WidgetRefreshWorker`, CarWidget.kt): "old" is 2 min while charging (else 5); after the wake-up it reads
+  after 5 s and again after 15 s until the report is newer (the car sends it a few seconds after answering).
 - Small widget (widget/MiniWidget.kt, layout widget_mini, xml widget_mini_info, 2×2, light grey, colours mini_*): name + refresh button, big
   range with a small grey unit, "Updated 10 min ago" (as the app); plug
   (green = plugged in), bolt (green = charging, blue = plugged in and waiting for the delayed start, WidgetData

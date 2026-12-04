@@ -287,14 +287,26 @@ class WidgetRefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
                 var st = no.lionflow.app.model.ChargePower.record(app.api.readStatus(vehicle))
                 explainer.cancel()
                 WidgetData.save(ctx, st)
-                val old = st.updatedAtMillis?.let { System.currentTimeMillis() - it > 5 * 60_000 } ?: true
+                // EV Remote: while charging the % moves every few minutes, so 2 min counts as old then.
+                val oldAfter = if (st.isCharging) 2 * 60_000 else 5 * 60_000
+                val old = st.updatedAtMillis?.let { System.currentTimeMillis() - it > oldAfter } ?: true
                 if (inputData.getBoolean("wake", false) && old && st.moving != true) {
                     WidgetData.setRefresh(ctx, true, "Waking the car…")
                     try { no.lionflow.app.work.Waker.wake(app) } catch (_: Exception) { }
-                    try {
-                        st = no.lionflow.app.model.ChargePower.record(app.api.readStatus(vehicle))
-                    } catch (_: Exception) { }
-                    WidgetData.save(ctx, st)
+                    // EV Remote: the car answers the wake-up first and sends its new report a few seconds later, so
+                    // reading straight away gave the old one (the app waits 4 s, so it showed more %). Read after 5 s,
+                    // and once more after 15 s if the report still isn't newer than before the wake-up.
+                    val before = st.updatedAtMillis ?: 0L
+                    for ((i, wait) in listOf(5_000L, 15_000L).withIndex()) {
+                        delay(wait)
+                        try {
+                            st = no.lionflow.app.model.ChargePower.record(app.api.readStatus(vehicle))
+                            WidgetData.save(ctx, st)
+                        } catch (_: Exception) { }
+                        if ((st.updatedAtMillis ?: 0L) > before) break
+                        if (i == 0) WidgetData.setRefresh(ctx, true, "Waiting for the car's report…") else WidgetData.setRefresh(ctx, false, null)
+                    }
+                    try { app.remote.disconnect() } catch (_: Exception) { }
                 }
             } catch (e: AuthExpiredException) {
                 explainer.cancel()
