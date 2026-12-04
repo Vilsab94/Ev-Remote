@@ -458,34 +458,60 @@ private fun addSymbols(ctx: Context, style: Style, accent: Int) {
 }
 
 /**
- * The car seen from above: a rounded rectangle with a small arrow at the front. Drawn pointing north; the map turns it
+ * The car seen from above, with a small arrow at the front. Drawn pointing north; the map turns it
  * to the way the car points ("lf-car-plain" without the arrow, when the car doesn't say).
  */
 private fun addCarSymbols(ctx: Context, style: Style, accent: Int) {
     if (style.getImage("lf-car") != null) return
     val d = ctx.resources.displayMetrics.density
+    // EV Remote: a car you can recognise from above – body, windscreen, roof, rear window, wheels and mirrors – instead
+    // of a plain rounded rectangle. Drawn on a 34 × 53 grid (u = 0.9 dp); with the arrow, 9 more on top and bottom so
+    // the car stays at the middle when the map turns it.
     fun car(arrow: Boolean): android.graphics.Bitmap {
-        val w = (30 * d).toInt(); val h = (44 * d).toInt()
-        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val u = 0.9f * d
+        val pad = if (arrow) 9f else 0f
+        val bmp = android.graphics.Bitmap.createBitmap((34 * u).toInt(), ((53 + 2 * pad) * u).toInt(), android.graphics.Bitmap.Config.ARGB_8888)
         val cv = android.graphics.Canvas(bmp)
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        val body = android.graphics.RectF(6 * d, 13 * d, w - 6 * d, h - 3 * d)
-        paint.color = android.graphics.Color.WHITE
-        cv.drawRoundRect(android.graphics.RectF(body.left - 2.5f * d, body.top - 2.5f * d, body.right + 2.5f * d, body.bottom + 2.5f * d), 7 * d, 7 * d, paint)
-        paint.color = android.graphics.Color.parseColor("#0D0E10")
-        cv.drawRoundRect(body, 5 * d, 5 * d, paint)
-        paint.color = accent
-        cv.drawRoundRect(android.graphics.RectF(body.left + 2.5f * d, body.top + 2.5f * d, body.right - 2.5f * d, body.bottom - 2.5f * d), 3.5f * d, 3.5f * d, paint)
-        // The windscreen, so the front is clear even without the arrow.
-        paint.color = android.graphics.Color.parseColor("#0D0E10")
-        cv.drawRoundRect(android.graphics.RectF(body.left + 5 * d, body.top + 6 * d, body.right - 5 * d, body.top + 11 * d), 2 * d, 2 * d, paint)
+        cv.scale(u, u); cv.translate(0f, pad)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val dark = android.graphics.Color.parseColor("#141518")
+        val roof = android.graphics.Color.rgb((android.graphics.Color.red(accent) * 0.9f).toInt(), (android.graphics.Color.green(accent) * 0.9f).toInt(), (android.graphics.Color.blue(accent) * 0.9f).toInt())
+        fun path(b: android.graphics.Path.() -> Unit) = android.graphics.Path().apply(b)
+        // Wheels, peeking out at the sides.
+        p.color = android.graphics.Color.parseColor("#111111")
+        for ((x, y) in listOf(3.5f to 9f, 26.5f to 9f, 3.5f to 36f, 26.5f to 36f)) cv.drawRoundRect(x, y, x + 4f, y + 9f, 1.5f, 1.5f, p)
+        // Mirrors.
+        val mirrors = listOf(path { moveTo(5.5f, 19f); lineTo(2f, 18f); lineTo(2f, 21f); lineTo(5.5f, 21.5f); close() },
+            path { moveTo(28.5f, 19f); lineTo(32f, 18f); lineTo(32f, 21f); lineTo(28.5f, 21.5f); close() })
+        p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 1f; p.color = android.graphics.Color.WHITE
+        mirrors.forEach { cv.drawPath(it, p) }
+        p.style = android.graphics.Paint.Style.FILL; p.color = accent
+        mirrors.forEach { cv.drawPath(it, p) }
+        // Body with a white edge.
+        val body = path {
+            moveTo(17f, 2f); cubicTo(25f, 2f, 28f, 5f, 28f, 12f); lineTo(28f, 44f); cubicTo(28f, 49f, 25f, 51f, 17f, 51f)
+            cubicTo(9f, 51f, 6f, 49f, 6f, 44f); lineTo(6f, 12f); cubicTo(6f, 5f, 9f, 2f, 17f, 2f); close()
+        }
+        p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 2.2f; p.color = android.graphics.Color.WHITE
+        cv.drawPath(body, p)
+        p.style = android.graphics.Paint.Style.FILL; p.color = accent
+        cv.drawPath(body, p)
+        // Windscreen (so the front is clear even without the arrow), roof, rear window, headlights.
+        p.color = dark
+        cv.drawPath(path { moveTo(9.5f, 17f); quadTo(17f, 13f, 24.5f, 17f); lineTo(23f, 23f); quadTo(17f, 21.5f, 11f, 23f); close() }, p)
+        cv.drawPath(path { moveTo(11f, 38f); quadTo(17f, 39.5f, 23f, 38f); lineTo(24f, 44f); quadTo(17f, 46.5f, 10f, 44f); close() }, p)
+        p.color = roof
+        cv.drawRoundRect(11f, 24f, 23f, 37f, 2.5f, 2.5f, p)
+        p.color = android.graphics.Color.WHITE; p.alpha = 230
+        cv.drawRoundRect(9f, 3.6f, 13f, 5.6f, 1f, 1f, p); cv.drawRoundRect(21f, 3.6f, 25f, 5.6f, 1f, 1f, p)
+        p.alpha = 255
         if (arrow) {
-            val tip = android.graphics.Path().apply { moveTo(w / 2f, 1 * d); lineTo(w / 2f + 7 * d, 10 * d); lineTo(w / 2f - 7 * d, 10 * d); close() }
-            paint.color = android.graphics.Color.WHITE
-            paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 2.5f * d; paint.strokeJoin = android.graphics.Paint.Join.ROUND
-            cv.drawPath(tip, paint)
-            paint.style = android.graphics.Paint.Style.FILL; paint.color = accent
-            cv.drawPath(tip, paint)
+            val tip = path { moveTo(17f, -8f); lineTo(23f, -1f); lineTo(11f, -1f); close() }
+            p.color = android.graphics.Color.WHITE
+            p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 2.2f; p.strokeJoin = android.graphics.Paint.Join.ROUND
+            cv.drawPath(tip, p)
+            p.style = android.graphics.Paint.Style.FILL; p.color = accent
+            cv.drawPath(tip, p)
         }
         return bmp
     }
