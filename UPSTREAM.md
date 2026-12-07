@@ -188,8 +188,8 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   Before that: from the car's range added per hour ÷ km per % (this report's range ÷ level, else learned) × usable kWh per %
   (56 km/h at 2.25 km/% ≈ 10.7 kW).
 - Charging places (ChargeLog, ChargeLogSection): a session without a car position gets the phone's (end of the newest
-  route recorded before it, up to 3 days back; also filled in once for older sessions). Places match within 30 m
-  (`PLACE_RADIUS_M`, was 50/75 m), up to 12 besides Home (`MAX_KNOWN`, was 5); price −1 = no price, 0 = free.
+  route recorded before it, up to 3 days back; also filled in once for older sessions). Places match within 50 m, Home within 100 m
+  (`PLACE_RADIUS_M` / `HOME_RADIUS_M`, upstream 50/75 m; also the widget place), up to 12 besides Home (`MAX_KNOWN`, was 5); price −1 = no price, 0 = free.
   Session sheet: "Add place" (name or "This is my home", optional price; coordinates never shown) via
   `ChargeLog.addPlaceFrom`. The session in progress opens the same sheet. New "By place" card (30 days / this year /
   all): kWh, sessions and cost per saved place, others as "Other places"; tapping one filters the session list.

@@ -63,8 +63,8 @@ object WidgetData {
     private fun resolvePlace(ctx: Context, lat: Double, lon: Double) {
         val cl = no.lionflow.app.model.ChargeLog
         val cfg = cl.places.value
-        cfg.home?.let { h -> if (h.lat != null && h.lon != null && cl.distanceM(lat, lon, h.lat, h.lon) <= 50) { setPlace(ctx, "Home"); return } }
-        cfg.known.forEach { k -> if (k.lat != null && k.lon != null && cl.distanceM(lat, lon, k.lat, k.lon) <= 75) { setPlace(ctx, k.name.ifBlank { "Charger" }); return } }
+        cfg.home?.let { h -> if (h.lat != null && h.lon != null && cl.distanceM(lat, lon, h.lat, h.lon) <= no.lionflow.app.model.ChargeLog.HOME_RADIUS_M) { setPlace(ctx, "Home"); return } }
+        cfg.known.forEach { k -> if (k.lat != null && k.lon != null && cl.distanceM(lat, lon, k.lat, k.lon) <= no.lionflow.app.model.ChargeLog.PLACE_RADIUS_M) { setPlace(ctx, k.name.ifBlank { "Charger" }); return } }
         val key = String.format(java.util.Locale.US, "%.4f,%.4f", lat, lon)
         val p = prefs(ctx)
         if (p.getString("placeKey", null) == key && p.getString("place", null) != null) return

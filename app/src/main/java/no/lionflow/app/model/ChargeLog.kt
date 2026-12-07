@@ -286,8 +286,13 @@ object ChargeLog {
 
     // ---------------- places ----------------
 
-    /** EV Remote: sessions within this distance of a saved place count as that place (was 50 m home, 75 m others). */
-    const val PLACE_RADIUS_M = 30.0
+    /**
+     * EV Remote: sessions within this distance of a saved place count as that place (upstream 50 m home, 75 m others;
+     * 30 m for both was too tight). Home is wider: without a position from the car, the spot comes from the phone's GPS
+     * (where its route ended), which can be some way off where the car stands.
+     */
+    const val PLACE_RADIUS_M = 50.0
+    const val HOME_RADIUS_M = 100.0
     /** EV Remote: how many places besides Home can be saved (was 5). */
     const val MAX_KNOWN = 12
 
@@ -295,7 +300,7 @@ object ChargeLog {
         val lat = s.lat; val lon = s.lon
         if (lat != null && lon != null) {
             // EV Remote: a negative price means "no price set" (0 = free).
-            cfg.home?.let { h -> if (h.lat != null && h.lon != null && distanceM(lat, lon, h.lat, h.lon) <= PLACE_RADIUS_M) return PlaceMatch("home", "Home", h.price.takeIf { it >= 0 }) }
+            cfg.home?.let { h -> if (h.lat != null && h.lon != null && distanceM(lat, lon, h.lat, h.lon) <= HOME_RADIUS_M) return PlaceMatch("home", "Home", h.price.takeIf { it >= 0 }) }
             cfg.known.filter { it.lat != null && it.lon != null }.minByOrNull { distanceM(lat, lon, it.lat!!, it.lon!!) }
                 ?.takeIf { distanceM(lat, lon, it.lat!!, it.lon!!) <= PLACE_RADIUS_M }
                 ?.let { k -> return PlaceMatch("known", k.name.ifBlank { "Known charger" }, k.price.takeIf { it >= 0 }) }

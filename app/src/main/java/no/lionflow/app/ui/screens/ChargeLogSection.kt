@@ -263,7 +263,7 @@ private fun AddPlaceDialog(sess: ChargeSession, cfg: PlacesConfig, onClose: () -
                     label = { Text("Name (e.g. Work, Mall)") })
                 OutlinedTextField(modifier = Modifier.fillMaxWidth(), value = price, onValueChange = { price = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(6) },
                     singleLine = true, colors = colors, label = { Text("Price per kWh (optional, 0 = free)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                Text("Sessions within ${ChargeLog.PLACE_RADIUS_M.toInt()} m of where the car stood count as this place.", style = Type.tiny, color = c.muted)
+                Text("Sessions within ${(if (home) ChargeLog.HOME_RADIUS_M else ChargeLog.PLACE_RADIUS_M).toInt()} m of where the car stood count as this place.", style = Type.tiny, color = c.muted)
             }
         },
         confirmButton = {
@@ -573,7 +573,7 @@ private fun PlaceEditor(p: ChargePlace, ui: UiState, onClose: () -> Unit) {
                     }.padding(vertical = 4.dp))
                 OutlinedTextField(modifier = Modifier.fillMaxWidth(), value = price, onValueChange = { price = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(6) }, singleLine = true, colors = colors,
                     label = { Text("Price per kWh (empty = no price, 0 = free)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                Text("Sessions within ${ChargeLog.PLACE_RADIUS_M.toInt()} m of this spot count as this place.", style = Type.tiny, color = c.muted)
+                Text("Sessions within ${(if (isHome) ChargeLog.HOME_RADIUS_M else ChargeLog.PLACE_RADIUS_M).toInt()} m of this spot count as this place.", style = Type.tiny, color = c.muted)
                 status?.let { Text(it, style = Type.tiny, color = c.text2) }
             }
         },
