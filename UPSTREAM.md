@@ -96,6 +96,11 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   shows the temperature nearest each trip start and the average in the header; kWh/100 km labelled
   "from battery", "≈" + lighter grey when the battery dropped < 3 % (TripsService.kt). Trip details: "Energy used" shows
   "1.4 kWh · −3 %" like the list.
+- Trip energy from the level (2026-12-28): `TripEnergy.fill(electric = true)`. Drop >= 5 %: drop × usable kWh, heating
+  included; less: the server's kWh, at least (drop - 1) %; charged on the way: the server's kWh. Levels come from the
+  trip's startEnergies/endEnergies, else `model/LevelLog.kt` (levels with the energy's own time, from
+  `ChargePower.record()`). Android Auto (`CarHub.loadTrips`) uses it too. Trip details: tile "Battery" 100 → 58 %. The
+  log has "trips: newest ... server ... level ... used ...". Tests: `TripLevelTest` (the build doesn't run them).
 - wayPoints: `Trip.wayPointsHref` (_links.wayPoints.href); `StellantisApi.wayPoints()` (token only to the API host);
   `model/WayPoints.kt` parses/saves points (filesDir/waypoints) and the debug text for All car data;
   `AppViewModel.tripWayPoints()` / `loadNewestWayPoints()`; `withFallbackPosition()` uses the newest trip's last

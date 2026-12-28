@@ -225,7 +225,12 @@ object CarHub {
         scope.launch {
             try {
                 val v = app.api.currentVehicle() ?: return@launch
-                val all = app.api.parseTrips(v, app.api.allTrips(v, System.currentTimeMillis() - 30 * 86_400_000L).trips)
+                val parsed = app.api.parseTrips(v, app.api.allTrips(v, System.currentTimeMillis() - 30 * 86_400_000L).trips)
+                // EV Remote: the same energy figures as on the phone.
+                val st = _status.value
+                val electric = st?.let { it.energyType == "Electric" } ?: v.motorization.equals("Electric", ignoreCase = true)
+                val all = if (!electric) parsed else no.lionflow.app.model.TripEnergy.fill(parsed, st?.let { no.lionflow.app.model.ChargePower.usableKwh(it) } ?: no.lionflow.app.model.ChargePower.userKwh(),
+                    no.lionflow.app.model.CarTrips.list(), electric = true, levels = no.lionflow.app.model.LevelLog.list())
                 _trips.value = all.distinctBy { it.id }.sortedByDescending { it.startMillis ?: 0L }
             } catch (e: Exception) {
                 tripsLoadedAt = 0L

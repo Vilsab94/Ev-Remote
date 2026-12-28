@@ -296,6 +296,7 @@ object ChargePower {
         val st = fixPreheat(applyPendingPrograms(fixRange(applyBatterySize(fixRoof(raw)))))
         try { ChargeLog.observe(st) } catch (_: Exception) { }
         try { CarTrips.observe(st) } catch (_: Exception) { }
+        try { LevelLog.record(st) } catch (_: Exception) { }   // EV Remote: levels for the trips
         try { OutsideTemp.record(st) } catch (_: Exception) { }   // EV Remote: temperature per trip
         try { learnStartMode(st) } catch (_: Exception) { }   // EV Remote: the car's own delayed mode
         val p = prefs ?: return st

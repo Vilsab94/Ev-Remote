@@ -1473,11 +1473,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val raw = if (settings.value.keepTrips) no.lionflow.app.data.TripHistory.merge(getApplication(), v.vin, res.trips) else res.trips
                 if (raw.size > res.trips.size) remote.addLog("trips: ${raw.size - res.trips.size} more from the history saved on this phone")
                 val parsed = api.parseTrips(vehicle, raw)
+                // EV Remote: before the first status is in, the car's own type decides, so the figures don't change once it is.
+                val electric = _ui.value.status?.let { it.energyType == "Electric" } ?: vehicle.motorization.equals("Electric", ignoreCase = true)
                 val battery = _ui.value.status?.takeIf { it.energyType != "Fuel" }?.let { no.lionflow.app.model.ChargePower.usableKwh(it) }
-                val all = no.lionflow.app.model.TripEnergy.fill(parsed, battery, no.lionflow.app.model.CarTrips.list())
+                    ?: if (electric) no.lionflow.app.model.ChargePower.userKwh() else null
+                val all = no.lionflow.app.model.TripEnergy.fill(parsed, battery, no.lionflow.app.model.CarTrips.list(),
+                    electric = electric, levels = no.lionflow.app.model.LevelLog.list())
                 val fromCar = parsed.count { (it.kwh ?: 0.0) > 0 }
                 val worked = all.count { it.energyEstimated }
                 if (parsed.isNotEmpty()) remote.addLog("trips: energy from the car $fromCar, worked out $worked, missing ${all.size - fromCar - worked}")
+                // EV Remote: the newest trip's two figures, to see which one was used.
+                parsed.maxByOrNull { it.startMillis ?: 0L }?.let { p ->
+                    val f = all.firstOrNull { it.id == p.id } ?: p
+                    fun n(v: Double?, d: Int = 1) = v?.let { String.format(Locale.US, "%.${d}f", it) } ?: "none"
+                    remote.addLog("trips: newest ${n(p.distanceKm)} km, server ${n(p.kwh)} kWh and level ${n(p.batteryStartPct, 0)} to ${n(p.batteryEndPct, 0)}; " +
+                        "used ${n(f.kwh)} kWh, level ${n(f.batteryStartPct, 0)} to ${n(f.batteryEndPct, 0)}")
+                }
                 tripsNone = res.noneFound
                 if (tripsNone) remote.addLog("trips: the server says no trips were found")
                 val newest = all.maxOfOrNull { it.startMillis ?: 0L } ?: 0L
