@@ -223,7 +223,9 @@ object ChargePower {
         val t = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.US).format(java.util.Date(st.updatedAtMillis ?: System.currentTimeMillis()))
         val line = "$t level=${st.batteryPct?.toInt()} residual=${st.residualKwh?.let { String.format(java.util.Locale.US, "%.1f", it) }} " +
             "usable=${st.capacityKwh?.let { String.format(java.util.Locale.US, "%.1f", it) }} soh=${st.batteryHealthPct?.let { String.format(java.util.Locale.US, "%.0f", it) }} " +
-            "status=${st.chargingStatus} type=${st.chargeType} plugged=${st.plugged} preheat=${st.preconditioningOn}"
+            "status=${st.chargingStatus} type=${st.chargeType} plugged=${st.plugged} preheat=${st.preconditioningOn}" +
+            // Fast charging: the car's own rate and range, to compare with the power worked out from the level.
+            (if (st.isCharging && st.chargingMode == "Quick") " rate=${st.chargingRateKmh?.toInt()} range=${st.rangeKm?.toInt()}" else "")
         val old = history()
         if (old.firstOrNull()?.substringAfter(" ")?.substringAfter(" ") == line.substringAfter(" ").substringAfter(" ")) return
         p.edit().putString(k("hist"), (listOf(line) + old).take(30).joinToString("\n")).apply()
@@ -384,6 +386,9 @@ object ChargePower {
         if (st == null || !st.isCharging) return null
         // EV Remote: the Mokka-e's on-board charger takes at most 11 kW on AC (was 23).
         val max = if (st.chargingMode == "Quick") 250.0 else AC_MAX_KW
+        val quick = st.chargingMode == "Quick"
+        // EV Remote: fast charging goes by how the level rose. The car's own rate gave 50 kW where the charger showed 36.
+        if (quick) quickKw(load(), usableKwh(st))?.takeIf { it in 0.5..max }?.let { return Reading(it, true) }
         // EV Remote: first from the car's own "range added per hour": km/h ÷ km per % = %/h, × usable kWh per %.
         // Km per % comes from this report's range and level (else the last one learned), so it matches the car's sums.
         st.chargingRateKmh?.takeIf { it > 0 }?.let { rate ->
@@ -393,7 +398,7 @@ object ChargePower {
                 ?: prefs?.getFloat(k("kmPerPct"), 0f)?.toDouble()?.takeIf { it > 0 }
             if (perPct != null && perPct in 1.0..10.0) {
                 val kw = rate / perPct * usableKwh(st) / 100.0
-                if (kw in 0.5..max) return Reading(kw, true)
+                if (kw in 0.5..max) return Reading(kw, !quick)
             }
         }
         val samples = load()
@@ -404,7 +409,7 @@ object ChargePower {
             val base = samples.firstOrNull { newest.first - it.first in 4 * 60_000L..70 * 60_000L }
             if (base != null) {
                 val kw = (newest.second - base.second) / ((newest.first - base.first) / 3_600_000.0)
-                if (kw in 0.5..max) return Reading(kw, true)
+                if (kw in 0.5..max) return Reading(kw, !quick)
             }
         }
         val rem = st.remainingMinutes?.takeIf { it > 0 } ?: return null
@@ -412,6 +417,22 @@ object ChargePower {
         else st.batteryPct?.let { usableKwh(st) * (100 - it) / 100.0 } ?: return null
         val kw = need / (rem / 60.0)
         return if (kw in 0.5..max) Reading(kw, false) else null
+    }
+
+    /**
+     * EV Remote: fast-charging power from the energy in the battery (time to kWh, oldest first): over the last 10 minutes,
+     * or the last 20 when the reports are far apart, as the power falls while the battery fills. The level comes in
+     * whole %, so it takes 3 minutes and 4 % before it counts; null until then.
+     */
+    internal fun quickKw(samples: List<Pair<Long, Double>>, usable: Double): Double? {
+        val newest = samples.lastOrNull() ?: return null
+        for (span in listOf(10, 20)) {
+            val base = samples.firstOrNull { newest.first - it.first <= span * 60_000L } ?: continue
+            val ms = newest.first - base.first
+            val kwh = newest.second - base.second
+            if (ms >= 3 * 60_000L && kwh >= usable * 0.0399) return kwh / (ms / 3_600_000.0)
+        }
+        return null
     }
 
     fun format(r: Reading): String =

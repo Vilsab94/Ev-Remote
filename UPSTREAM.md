@@ -101,6 +101,9 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   trip's startEnergies/endEnergies, else `model/LevelLog.kt` (levels with the energy's own time, from
   `ChargePower.record()`). Android Auto (`CarHub.loadTrips`) uses it too. Trip details: tile "Battery" 100 → 58 %. The
   log has "trips: newest ... server ... level ... used ...". Tests: `TripLevelTest` (the build doesn't run them).
+- Fast charging kW (2026-12-28): `ChargePower.quickKw()`, from the level over the last 10 (20) min, from 3 min and 4 % on;
+  until then the car's own rate, marked "(est.)" (it gave 50 kW where the charger showed 36). AC is unchanged. Test:
+  `QuickKwTest` (the build doesn't run it).
 - wayPoints: `Trip.wayPointsHref` (_links.wayPoints.href); `StellantisApi.wayPoints()` (token only to the API host);
   `model/WayPoints.kt` parses/saves points (filesDir/waypoints) and the debug text for All car data;
   `AppViewModel.tripWayPoints()` / `loadNewestWayPoints()`; `withFallbackPosition()` uses the newest trip's last
