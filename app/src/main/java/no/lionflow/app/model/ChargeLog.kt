@@ -186,6 +186,7 @@ object ChargeLog {
     /**
      * EV Remote: the Mokka-e sends no position, so a session gets the phone's: the end of the newest route recorded
      * before it started (route tracking stops when the phone leaves the car's Bluetooth), up to 3 days back.
+     * Not when the car was driven since ([OdoLog]): then it stands somewhere else (someone else drove).
      * Kept on the phone only; never shown as coordinates.
      */
     private fun phonePosition(t: Long): Pair<Double, Double>? = try {
@@ -193,6 +194,7 @@ object ChargeLog {
         if (ctx == null) null else no.lionflow.app.route.Routes.list(ctx)
             .filter { it.endMillis <= t + 10 * 60_000L && it.endMillis >= t - 3 * 86_400_000L }
             .maxByOrNull { it.endMillis }
+            ?.takeIf { !OdoLog.movedSince(it.startMillis, it.endMillis, it.km, t) }
             ?.let { no.lionflow.app.route.Routes.points(it.file).lastOrNull() }?.let { it.first to it.second }
     } catch (_: Exception) { null }
 
@@ -230,13 +232,17 @@ object ChargeLog {
             // EV Remote: no position from the car → the phone's, where it left the car before this session.
             val pos = if (st.lat != null && st.lon != null) st.lat to st.lon
                 else if (a == null || a.isNull("lat")) phonePosition(a?.optLong("start") ?: t) else null
+            val fromPhone = st.lat == null || st.lon == null
+            // The trip list can come in later and show that the car was driven since the phone's route: forget that spot.
+            if (a != null && a.optBoolean("phonePos") && phonePosition(a.getLong("start")) == null)
+                a.put("lat", JSONObject.NULL).put("lon", JSONObject.NULL).put("phonePos", false)
             if (a == null) {
                 a = JSONObject().put("start", t).put("startPct", pct).put("startKwh", st.residualKwh ?: JSONObject.NULL)
                     .put("lat", pos?.first ?: JSONObject.NULL).put("lon", pos?.second ?: JSONObject.NULL)
                     .put("mode", st.chargingMode ?: JSONObject.NULL).put("peak", kw ?: JSONObject.NULL)
-                    .put("usable", ChargePower.usableKwh(st))
+                    .put("usable", ChargePower.usableKwh(st)).put("phonePos", pos != null && fromPhone)
             } else {
-                if (a.isNull("lat") && pos != null) a.put("lat", pos.first).put("lon", pos.second)
+                if (a.isNull("lat") && pos != null) a.put("lat", pos.first).put("lon", pos.second).put("phonePos", fromPhone)
                 if (kw != null && (a.isNull("peak") || kw > a.optDouble("peak"))) a.put("peak", kw)
                 if (st.chargingMode == "Quick") a.put("mode", "Quick")
                 a.put("usable", ChargePower.usableKwh(st)) // corrected battery size applies to a session already running

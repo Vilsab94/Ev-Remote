@@ -226,6 +226,7 @@ object CarHub {
             try {
                 val v = app.api.currentVehicle() ?: return@launch
                 val parsed = app.api.parseTrips(v, app.api.allTrips(v, System.currentTimeMillis() - 30 * 86_400_000L).trips)
+                no.lionflow.app.model.OdoLog.noteTrips(parsed)
                 // EV Remote: the same energy figures as on the phone.
                 val st = _status.value
                 val electric = st?.let { it.energyType == "Electric" } ?: v.motorization.equals("Electric", ignoreCase = true)

@@ -165,9 +165,10 @@ internal fun ParkedCard(vm: AppViewModel, ui: UiState) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             LfIcon(LfIcons.Pin, c.text, 26.dp)
             Column(Modifier.weight(1f)) {
-                Text(when { st.moving -> "Driving"; where == null -> "Parked"; else -> "Parked at $where" }, style = Type.stat.copy(fontSize = 20.sp), color = c.text, maxLines = 2)
+                Text(when { st.moving -> "Driving"; st.positionOld -> "Place unknown"; where == null -> "Parked"; else -> "Parked at $where" }, style = Type.stat.copy(fontSize = 20.sp), color = c.text, maxLines = 2)
                 Text(
                     (when {
+                        st.positionOld -> "Driven since the last known place"
                         st.positionSource == "trip" -> "Where the last trip ended"
                         st.positionSource == "phone" -> "Where the phone left the car"
                         st.heading != null && !st.moving -> "Facing ${compassWord(st.heading)}"
@@ -188,7 +189,7 @@ internal fun ParkedCard(vm: AppViewModel, ui: UiState) {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!st.moving) PrimaryButton("Walk to the car", Modifier.weight(1f)) {
+            if (!st.moving && !st.positionOld) PrimaryButton("Walk to the car", Modifier.weight(1f)) {
                 platform.openUrl(String.format(Locale.US, "https://www.google.com/maps/dir/?api=1&destination=%.6f,%.6f&travelmode=walking", lat, lon))
             }
             SecondaryButton("Show on map", Modifier.weight(1f)) { vm.setTab(Tab.Map) }
@@ -214,15 +215,15 @@ internal fun ParkedTile(modifier: Modifier, vm: AppViewModel, ui: UiState) {
             LfIcon(LfIcons.Chevron, c.muted, 18.dp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(where ?: "Show on map", style = Type.label.copy(fontSize = 17.sp), color = c.text, maxLines = 3)
-            Text((when (st.positionSource) {
+            Text(if (st.positionOld) "Place unknown" else where ?: "Show on map", style = Type.label.copy(fontSize = 17.sp), color = c.text, maxLines = 3)
+            Text((if (st.positionOld) "Driven since the last known place" else when (st.positionSource) {
                 "trip" -> "Where the last trip ended"
                 "phone" -> "Where the phone left the car"
                 else -> "Where the car last reported"
             }) + positionAge(st), style = Type.tiny, color = c.muted, maxLines = 3)
         }
         Spacer(Modifier.weight(1f, fill = false))
-        if (!st.moving) PrimaryButton("Walk", Modifier.fillMaxWidth()) {
+        if (!st.moving && !st.positionOld) PrimaryButton("Walk", Modifier.fillMaxWidth()) {
             platform.openUrl(String.format(Locale.US, "https://www.google.com/maps/dir/?api=1&destination=%.6f,%.6f&travelmode=walking", lat, lon))
         }
     }

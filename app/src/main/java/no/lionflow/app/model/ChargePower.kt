@@ -296,6 +296,7 @@ object ChargePower {
         // The level % is always the car's own (upstream 4eb9770/c8703ec dropped fixLevel); EV Remote's battery size
         // and SoH maths (applyBatterySize) is applied to it.
         val st = fixPreheat(applyPendingPrograms(fixRange(applyBatterySize(fixRoof(raw)))))
+        try { OdoLog.record(st) } catch (_: Exception) { }   // EV Remote: before the charge log, which asks if the car moved
         try { ChargeLog.observe(st) } catch (_: Exception) { }
         try { CarTrips.observe(st) } catch (_: Exception) { }
         try { LevelLog.record(st) } catch (_: Exception) { }   // EV Remote: levels for the trips

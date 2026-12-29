@@ -215,10 +215,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else no.lionflow.app.route.Routes.points(r.file).lastOrNull().also { routeEndCache = r.file.path to it }
         }
         val usePhone = fromPhone != null && (fromTrip == null || fromPhone.third > fromTrip.third)
-        if (usePhone) return st.copy(lat = fromPhone!!.first, lon = fromPhone.second, heading = null, positionAtMillis = fromPhone.third, positionSource = "phone")
-        if (fromTrip != null) return st.copy(lat = fromTrip.first, lon = fromTrip.second, heading = null,
+        // Driven since that spot (a newer trip, or the odometer went up): shown as the last known place, not as parked there.
+        val at = if (usePhone) fromPhone!!.third else fromTrip?.third ?: 0L
+        val old = trips.any { it.distanceKm >= 0.5 && (it.startMillis ?: 0L) > at + 60_000L } ||
+            (usePhone && no.lionflow.app.model.OdoLog.movedSince(route!!.startMillis, route.endMillis, route.km, Long.MAX_VALUE))
+        if (usePhone) return st.copy(positionOld = old, lat = fromPhone!!.first, lon = fromPhone.second, heading = null, positionAtMillis = fromPhone.third, positionSource = "phone")
+        if (fromTrip != null) return st.copy(positionOld = old, lat = fromTrip.first, lon = fromTrip.second, heading = null,
             positionAtMillis = fromTrip.third.takeIf { it > 0 }, positionSource = "trip")
-        return if (st.positionSource != null) st.copy(lat = null, lon = null, positionAtMillis = null, positionSource = null) else st
+        return if (st.positionSource != null) st.copy(lat = null, lon = null, positionAtMillis = null, positionSource = null, positionOld = false) else st
     }
 
     /**
@@ -1473,6 +1477,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val raw = if (settings.value.keepTrips) no.lionflow.app.data.TripHistory.merge(getApplication(), v.vin, res.trips) else res.trips
                 if (raw.size > res.trips.size) remote.addLog("trips: ${raw.size - res.trips.size} more from the history saved on this phone")
                 val parsed = api.parseTrips(vehicle, raw)
+                no.lionflow.app.model.OdoLog.noteTrips(parsed)
                 // EV Remote: before the first status is in, the car's own type decides, so the figures don't change once it is.
                 val electric = _ui.value.status?.let { it.energyType == "Electric" } ?: vehicle.motorization.equals("Electric", ignoreCase = true)
                 val battery = _ui.value.status?.takeIf { it.energyType != "Fuel" }?.let { no.lionflow.app.model.ChargePower.usableKwh(it) }

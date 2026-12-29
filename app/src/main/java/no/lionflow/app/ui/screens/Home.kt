@@ -924,6 +924,7 @@ private fun parkedLabel(vm: no.lionflow.app.ui.AppViewModel, st: no.lionflow.app
     val p = place
     return when {
         st.moving -> "Driving"
+        st.positionOld -> "Place unknown"   // EV Remote: driven since the last known spot
         p == null -> "Parked"
         else -> "Parked at " + p.removePrefix("@")
     }
