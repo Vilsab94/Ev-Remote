@@ -108,6 +108,8 @@ customised for an Opel Mokka-e. All credit for the original app goes to its auth
   the car was driven after the phone's last route. If so `ChargeLog` gives a session no place (was: Home, when someone
   else drove), and `VehicleStatus.positionOld` makes Home say "Place unknown" instead of "Parked at". The map keeps the
   last known spot. Test: `OdoLogTest` (the build doesn't run it).
+- Charging session, "Change" (2026-12-29): place and total paid or price per kWh set by hand (`ChargeSession.place`,
+  `placeName`, `paid`, `pricePerKwh`; `ChargeLog.edit()`). `match()` uses them first, so all totals follow.
 - wayPoints: `Trip.wayPointsHref` (_links.wayPoints.href); `StellantisApi.wayPoints()` (token only to the API host);
   `model/WayPoints.kt` parses/saves points (filesDir/waypoints) and the debug text for All car data;
   `AppViewModel.tripWayPoints()` / `loadNewestWayPoints()`; `withFallbackPosition()` uses the newest trip's last

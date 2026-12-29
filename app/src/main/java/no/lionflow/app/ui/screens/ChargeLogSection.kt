@@ -66,6 +66,9 @@ import java.util.Locale
 private fun f1(v: Double) = String.format(Locale.US, if (v < 10) "%.1f" else "%.0f", v)
 private fun kwh(v: Double) = String.format(Locale.US, if (v < 100) "%.1f kWh" else "%.0f kWh", v)
 private fun money(v: Double, cur: String) = String.format(Locale.US, if (v < 10) "%.1f" else "%.0f", v) + " " + cur
+/** EV Remote: a cost filled in by hand is shown to the cent, without "≈". */
+private fun cost(s: ChargeSession, price: Double, cur: String) =
+    if (s.paid != null) String.format(Locale.US, "%.2f", s.paid) + " " + cur else "≈ " + money(s.kwh * price, cur)
 private fun nSessions(n: Int) = if (n == 1) "1 session" else "$n sessions"
 private fun dur(h: Double): String { val m = (h * 60).toInt(); return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" }
 
@@ -190,7 +193,7 @@ fun ChargeLogSection(ui: UiState, s: AppSettings) {
     )
 
     if (editPlaces) PlacesDialog(cfg, ui) { editPlaces = false }
-    detail?.let { d -> SessionDialog(d, cfg, s, canDelete = d.id != active?.id) { detail = null } }
+    detail?.let { d -> SessionDialog(sessions.firstOrNull { it.id == d.id } ?: d, cfg, s, canDelete = d.id != active?.id) { detail = null } }
 }
 
 /** EV Remote: set before switching to the Charging tab to land on the charging log. */
@@ -291,7 +294,7 @@ private fun SessionRow(sess: ChargeSession, cfg: PlacesConfig, onClick: () -> Un
         sess.avgKw?.let { bits += "avg ${f1(it)} kW" }
         sess.peakKw?.let { bits += "peak ${f1(it)} kW" }
         bits += if (sess.mode == "Quick") "DC" else "AC"
-        bits += when { m.price == null -> "no price"; m.price == 0.0 -> "free"; else -> "≈ ${money(sess.kwh * m.price, cfg.currency)}" }
+        bits += when { m.price == null -> "no price"; m.price == 0.0 -> "free"; else -> cost(sess, m.price, cfg.currency) }
         Text(bits.joinToString(" · "), style = Type.tiny, color = c.muted)
     }
 }
@@ -302,6 +305,7 @@ private fun SessionDialog(sess: ChargeSession, cfg: PlacesConfig, s: AppSettings
     val c = LocalLf.current
     val m = ChargeLog.match(sess, cfg)
     var addPlace by remember { mutableStateOf(false) }
+    var change by remember { mutableStateOf(false) }
     val day = SimpleDateFormat("EEE d MMM yyyy", no.lionflow.app.ui.l10n.L10n.locale)
     val hm = SimpleDateFormat(no.lionflow.app.ui.l10n.TimeFmt.pattern("HH:mm"), no.lionflow.app.ui.l10n.L10n.locale)
     var confirmDelete by remember { mutableStateOf(false) }
@@ -333,7 +337,7 @@ private fun SessionDialog(sess: ChargeSession, cfg: PlacesConfig, s: AppSettings
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("Cost", style = Type.tiny, color = c.muted)
-                        Text(when { m.price == null -> "—"; m.price == 0.0 -> "Free"; else -> "≈ " + money(sess.kwh * m.price, cfg.currency) }, style = Type.display.copy(fontSize = 26.sp), color = c.accentInk)
+                        Text(when { m.price == null -> "—"; m.price == 0.0 -> "Free"; else -> cost(sess, m.price, cfg.currency) }, style = Type.display.copy(fontSize = 26.sp), color = c.accentInk)
                     }
                 }
                 // battery from → to
@@ -349,7 +353,7 @@ private fun SessionDialog(sess: ChargeSession, cfg: PlacesConfig, s: AppSettings
                     Spacer(Modifier.weight(1f))
                     Text("${sess.endPct.toInt()} %", style = Type.small, color = c.text)
                 }
-                if (m.price != null && m.price > 0) Text("${m.price} ${cfg.currency}/kWh", style = Type.tiny, color = c.muted)
+                if (m.price != null && m.price > 0) Text(if (sess.paid != null) String.format(Locale.US, "%.2f", m.price) + " ${cfg.currency}/kWh in the battery" else "${m.price} ${cfg.currency}/kWh", style = Type.tiny, color = c.muted)
             }
 
             // Stat grid
@@ -369,8 +373,9 @@ private fun SessionDialog(sess: ChargeSession, cfg: PlacesConfig, s: AppSettings
                 Column(Modifier.weight(1f)) {
                     // EV Remote: a saved place shows its name; otherwise "Add this place" (the position is never shown).
                     val saved = m.kind == "home" || m.kind == "known"
-                    Text(when (m.kind) { "home" -> "Home"; "known" -> m.label; else -> sess.source ?: if (sess.lat == null) "Unknown place" else "Not a saved place" }, style = Type.label, color = c.text)
+                    Text(when (m.kind) { "home" -> "Home"; "known" -> m.label; else -> if (sess.place != null) m.label else sess.source ?: if (sess.lat == null) "Unknown place" else "Not a saved place" }, style = Type.label, color = c.text)
                     Text(when {
+                        sess.place != null -> "Set by you"
                         saved -> "Saved place"
                         sess.lat == null -> "Neither the car nor the phone gave a position"
                         else -> sess.address ?: "Where the phone left the car"
@@ -380,6 +385,10 @@ private fun SessionDialog(sess: ChargeSession, cfg: PlacesConfig, s: AppSettings
                     Box(Modifier.clip(RoundedCornerShape(12.dp)).background(c.accent).clickable { addPlace = true }.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Text("Add place", style = Type.small.copy(fontWeight = FontWeight.SemiBold), color = c.onAccent)
                     }
+                // Not while it is charging: the session is saved when it ends.
+                if (canDelete) Box(Modifier.clip(RoundedCornerShape(12.dp)).background(c.raised).border(1.dp, c.line2, RoundedCornerShape(12.dp)).clickable { change = true }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text("Change", style = Type.small.copy(fontWeight = FontWeight.SemiBold), color = c.text)
+                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -392,6 +401,51 @@ private fun SessionDialog(sess: ChargeSession, cfg: PlacesConfig, s: AppSettings
         }
     }
     if (addPlace) AddPlaceDialog(sess, cfg) { addPlace = false }
+    if (change) ChangeSessionDialog(sess, cfg) { change = false }
+}
+
+/** EV Remote: set where a session charged and what it cost, for when the car stood somewhere the phone wasn't. */
+@Composable
+private fun ChangeSessionDialog(sess: ChargeSession, cfg: PlacesConfig, onClose: () -> Unit) {
+    val c = LocalLf.current
+    val m = ChargeLog.match(sess, cfg)
+    fun num(v: Double?) = v?.let { java.math.BigDecimal(it).setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() }.orEmpty()
+    var place by remember { mutableStateOf(sess.place ?: when (m.kind) { "home" -> "home"; "known" -> cfg.known.firstOrNull { it.name == m.label }?.id; else -> "other" }) }
+    var picked by remember { mutableStateOf(sess.place != null) }   // untouched: the place stays as it was found
+    var name by remember { mutableStateOf(sess.placeName?.takeIf { sess.place == "other" }.orEmpty()) }
+    var total by remember { mutableStateOf(sess.pricePerKwh == null) }
+    var price by remember { mutableStateOf(num(sess.paid ?: sess.pricePerKwh)) }
+    val colors = fieldColors()
+    AlertDialog(
+        onDismissRequest = onClose, containerColor = c.card,
+        title = { Text("Place and cost", color = c.text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PickChip("Other", place == "other") { place = "other"; picked = true }
+                    if (cfg.home != null) PickChip("Home", place == "home") { place = "home"; picked = true }
+                    cfg.known.forEach { k -> PickChip(k.name.ifBlank { "Known charger" }, place == k.id) { place = k.id; picked = true } }
+                }
+                if (place == "other") OutlinedTextField(modifier = Modifier.fillMaxWidth(), value = name, onValueChange = { name = it.take(30); picked = true }, singleLine = true, colors = colors,
+                    label = { Text("Name (e.g. Work, Mall)") })
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PickChip("Total paid", total) { total = true }
+                    PickChip("Price per kWh", !total) { total = false }
+                }
+                OutlinedTextField(modifier = Modifier.fillMaxWidth(), value = price, onValueChange = { price = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(7) },
+                    singleLine = true, colors = colors, label = { Text(if (total) "Total paid" else "Price per kWh") }, suffix = { Text(cfg.currency, color = c.muted) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                Text("Leave the price empty to use the place's own.", style = Type.tiny, color = c.muted)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val v = price.replace(',', '.').toDoubleOrNull()
+                ChargeLog.edit(sess.id, place.takeIf { picked }, name.takeIf { place == "other" }, v.takeIf { total }, v.takeIf { !total }); onClose()
+            }) { Text("Save", color = c.accentInk) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel", color = c.muted) } },
+    )
 }
 
 @Composable

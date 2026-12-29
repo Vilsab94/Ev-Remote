@@ -65,6 +65,12 @@ data class ChargeSession(
     val source: String?,      // charger name/operator if a known public charger is right there
     /** True when [kwh] comes from the energy the car reported in the battery (not from % × battery size). */
     val measured: Boolean = false,
+    /** EV Remote: set by hand: "home", a saved place's id, or "other" ([placeName]); null = from the position. */
+    val place: String? = null,
+    val placeName: String? = null,
+    /** EV Remote: what the session cost in all, or its price per kWh, when filled in by hand. */
+    val paid: Double? = null,
+    val pricePerKwh: Double? = null,
 ) {
     val hours: Double get() = (end - start) / 3_600_000.0
     val avgKw: Double? get() = if (hours > 0.05) kwh / hours else null
@@ -74,6 +80,8 @@ data class ChargeSession(
         .put("peakKw", peakKw ?: JSONObject.NULL).put("mode", mode ?: JSONObject.NULL)
         .put("lat", lat ?: JSONObject.NULL).put("lon", lon ?: JSONObject.NULL)
         .put("address", address ?: JSONObject.NULL).put("source", source ?: JSONObject.NULL).put("measured", measured)
+        .put("place", place ?: JSONObject.NULL).put("placeName", placeName ?: JSONObject.NULL)
+        .put("paid", paid ?: JSONObject.NULL).put("pricePerKwh", pricePerKwh ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(j: JSONObject) = ChargeSession(
@@ -83,6 +91,8 @@ data class ChargeSession(
             if (j.isNull("lat")) null else j.optDouble("lat"), if (j.isNull("lon")) null else j.optDouble("lon"),
             if (j.isNull("address")) null else j.optString("address"), if (j.isNull("source")) null else j.optString("source"),
             j.optBoolean("measured", false),
+            if (j.isNull("place")) null else j.optString("place"), if (j.isNull("placeName")) null else j.optString("placeName"),
+            if (j.isNull("paid")) null else j.optDouble("paid"), if (j.isNull("pricePerKwh")) null else j.optDouble("pricePerKwh"),
         )
 
         /**
@@ -204,7 +214,7 @@ object ChargeLog {
             val list = loadSessions()
             var changed = false
             val filled = list.map { s ->
-                if (s.lat != null) s else phonePosition(s.start)?.let { (la, lo) -> changed = true; s.copy(lat = la, lon = lo) } ?: s
+                if (s.lat != null || s.place != null) s else phonePosition(s.start)?.let { (la, lo) -> changed = true; s.copy(lat = la, lon = lo) } ?: s
             }
             if (changed) { save(filled); fillAddresses() }
         }
@@ -302,7 +312,18 @@ object ChargeLog {
     /** EV Remote: how many places besides Home can be saved (was 5). */
     const val MAX_KNOWN = 12
 
+    /** Where [s] charged and its price per kWh; a cost filled in by hand counts before the place's price. */
     fun match(s: ChargeSession, cfg: PlacesConfig = _places.value): PlaceMatch {
+        val m = placeOf(s, cfg)
+        val price = s.paid?.takeIf { s.kwh > 0 }?.let { it / s.kwh } ?: s.pricePerKwh ?: return m
+        return m.copy(price = price)
+    }
+
+    private fun placeOf(s: ChargeSession, cfg: PlacesConfig): PlaceMatch {
+        if (s.place == "home") return PlaceMatch("home", "Home", cfg.home?.price?.takeIf { it >= 0 })
+        if (s.place != null) cfg.known.firstOrNull { it.id == s.place }?.let { k ->
+            return PlaceMatch("known", k.name.ifBlank { "Known charger" }, k.price.takeIf { it >= 0 })
+        }
         val lat = s.lat; val lon = s.lon
         if (lat != null && lon != null) {
             // EV Remote: a negative price means "no price set" (0 = free).
@@ -313,8 +334,25 @@ object ChargeLog {
         }
         val dc = s.mode == "Quick"
         val price = (if (dc) cfg.publicDcPrice else cfg.publicAcPrice).takeIf { it > 0 }
+        if (s.place != null) return PlaceMatch("public", s.placeName?.takeIf { it.isNotBlank() } ?: "Other place", price)
         val label = s.source ?: s.address ?: if (lat == null) "Unknown place" else "Away"
         return PlaceMatch(if (lat == null) "unknown" else "public", label, price)
+    }
+
+    /**
+     * EV Remote: a session's place and cost, set by hand. [place]: "home", a saved place's id, "other" (with [name]), or
+     * null to leave the place as it is. [paid] = the whole session, [perKwh] = per kWh; both null = the place's price.
+     */
+    @Synchronized
+    fun edit(id: Long, place: String?, name: String?, paid: Double?, perKwh: Double?) {
+        val cfg = _places.value
+        save(loadSessions().map { s ->
+            if (s.id != id) return@map s
+            val e = s.copy(paid = paid, pricePerKwh = perKwh)
+            if (place == null) return@map e
+            val p = if (place == "home") cfg.home else cfg.known.firstOrNull { it.id == place }
+            e.copy(place = place, placeName = p?.name ?: name?.trim(), lat = p?.lat, lon = p?.lon, address = null, source = null)
+        })
     }
 
     /**
